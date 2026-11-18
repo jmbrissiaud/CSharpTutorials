@@ -8,6 +8,48 @@ namespace Mis.Toolbox.System.Tests;
 [TestFixture]
 public class DisposableTests
 {
+    #region Singletons
+    [Test]
+    public void Empty_ReturnsSameInstance()
+    {
+        var first = Disposable.Empty;
+        var second = Disposable.Empty;
+
+        Assert.That(first, Is.Not.Null);
+        Assert.That(second, Is.Not.Null);
+        Assert.That(first, Is.SameAs(second), "Empty should return the exact same singleton instance.");
+    }
+
+    [Test]
+    public void EmptyAsync_ReturnsSameInstance()
+    {
+        var first = Disposable.EmptyAsync;
+        var second = Disposable.EmptyAsync;
+
+        Assert.That(first, Is.Not.Null);
+        Assert.That(second, Is.Not.Null);
+        Assert.That(first, Is.SameAs(second), "EmptyAsync should return the exact same singleton instance.");
+    }
+
+    [Test]
+    public void Empty_Dispose_DoesNotThrow()
+    {
+        var disposable = Disposable.Empty;
+
+        Assert.That(() => disposable.Dispose(), Throws.Nothing);
+    }
+
+    [Test]
+    public async Task EmptyAsync_DisposeAsync_DoesNotThrow()
+    {
+        var asyncDisposable = Disposable.EmptyAsync;
+
+        // ValueTask peut être attendu directement
+        await asyncDisposable.DisposeAsync();
+    }
+
+    #endregion
+
     #region Create(Action) & AsDisposable(Action)
 
     [Test]
@@ -110,7 +152,7 @@ public class DisposableTests
     {
         Func<ValueTask>? action = null;
 
-        Assert.That(() => Disposable.Create(action!), Throws.ArgumentNullException.With.Property("ParamName").EqualTo("action"));
+        Assert.That(() => Disposable.Create(action!), Throws.ArgumentNullException.With.Property("ParamName").EqualTo("asyncAction"));
     }
 
     [Test]
@@ -118,7 +160,7 @@ public class DisposableTests
     {
         Func<ValueTask>? action = null;
 
-        Assert.That(() => action!.AsAsyncDisposable(), Throws.ArgumentNullException.With.Property("ParamName").EqualTo("action"));
+        Assert.That(() => action!.AsAsyncDisposable(), Throws.ArgumentNullException.With.Property("ParamName").EqualTo("asyncAction"));
     }
 
     [Test]
