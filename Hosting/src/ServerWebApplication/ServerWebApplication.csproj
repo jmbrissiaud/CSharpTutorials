@@ -23,8 +23,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Protobuf Include="src/Web/Grpc/Protos/Messages/**/*.proto" GrpcServices="None" AdditionalImportDirs="src/Web/Grpc/Protos" />
-    <Protobuf Include="src/Web/Grpc/Protos/Services/**/*.proto" GrpcServices="Server" AdditionalImportDirs="src/Web/Grpc/Protos" />
+    <Protobuf Include="Sources/Web/Grpc/Protos/Messages/**/*.proto" GrpcServices="None" AdditionalImportDirs="Sources/Web/Grpc/Protos" />
+    <Protobuf Include="Sources/Web/Grpc/Protos/Services/**/*.proto" GrpcServices="Server" AdditionalImportDirs="Sources/Web/Grpc/Protos" />
   </ItemGroup>
   
   <ItemGroup>

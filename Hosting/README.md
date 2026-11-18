@@ -30,31 +30,31 @@ The repository is divided into four main projects:
 
 | Project | Description |
 | :--- | :--- |
-| **[Toolbox](./Toolbox)** | Reusable utility classes designed to be shared across any project. |
-| **[CommonHosting](./CommonHosting)** | Core implementation examples for logging, configuration, EF Core, services, and security. |
-| **[ServerHostApplication](./ServerHostApplication)** | A standard console host application integrating all `CommonHosting` features. |
-| **[ServerWebApplication](./ServerWebApplication)** | A self-hosted [Kestrel](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/servers/kestrel) web application extending the host lifecycle with REST and gRPC APIs. |
+| **[Toolbox](src/Toolbox)** | Reusable utility classes designed to be shared across any project. |
+| **[CommonHosting](src/CommonHosting)** | Core implementation examples for logging, configuration, EF Core, services, and security. |
+| **[ServerHostApplication](src/ServerHostApplication)** | A standard console host application integrating all `CommonHosting` features. |
+| **[ServerWebApplication](src/ServerWebApplication)** | A self-hosted [Kestrel](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/servers/kestrel) web application extending the host lifecycle with REST and gRPC APIs. |
 
 ---
 
 ## 📦 Project Details
 
-### 1. [CommonHosting](./CommonHosting)
+### 1. [CommonHosting](src/CommonHosting)
 Provides modular building blocks and implementation examples:
 
-* **[Logging](./CommonHosting/src/Logging):** Initializes [ZLogger](https://github.com/Cysharp/ZLogger) for zero-allocation structured logging.
-* **[Configuration](./CommonHosting/src/Configuration):** Helpers to resolve variable placeholders and decrypt secrets retrieved from a vault.
-* **[EntityFramework](./CommonHosting/src/EntityFramework):** Basic [Entity Framework Core](https://learn.microsoft.com/en-us/ef/core/) setup using a local [SQLite](https://learn.microsoft.com/en-us/ef/core/get-started/overview/first-app?tabs=netcore-cli) database file to manage users.
-* **[HostedServices](./CommonHosting/src/HostedServices):** Sample background services integrated into the host lifecycle.
-* **[Security](./CommonHosting/src/Security):**
-  * **[Crypt](./CommonHosting/src/Security/Crypt):** AES symmetric encryption example for decoding configuration entries.
-  * **[Vault](./CommonHosting/src/Security/Vault):** Simulates a secret vault service with a local backup fallback in case of unavailability.
+* **[Logging](src/CommonHosting//Sources/Logging):** Initializes [ZLogger](https://github.com/Cysharp/ZLogger) for zero-allocation structured logging.
+* **[Configuration](src/CommonHosting/Sources/Configuration):** Helpers to resolve variable placeholders and decrypt secrets retrieved from a vault.
+* **[EntityFramework](src/CommonHosting/Sources/EntityFramework):** Basic [Entity Framework Core](https://learn.microsoft.com/en-us/ef/core/) setup using a local [SQLite](https://learn.microsoft.com/en-us/ef/core/get-started/overview/first-app?tabs=netcore-cli) database file to manage users.
+* **[HostedServices](src/CommonHosting/Sources/HostedServices):** Sample background services integrated into the host lifecycle.
+* **[Security](src/CommonHosting/Sources/Security):**
+  * **[Crypt](src/CommonHosting/Sources/Security/Crypt):** AES symmetric encryption example for decoding configuration entries.
+  * **[Vault](src/CommonHosting/Sources/Security/Vault):** Simulates a secret vault service with a local backup fallback in case of unavailability.
 
 > **⚠️ Security Warning:** The `Security` module is a simplified, **unsafe** implementation created solely for demonstration purposes (e.g., encryption keys are stored locally). In production, always use **[ASP.NET Core Data Protection](https://learn.microsoft.com/en-us/aspnet/core/security/data-protection/introduction)** or a dedicated secret manager.
 
 ---
 
-### 2. [ServerHostApplication](./ServerHostApplication)
+### 2. [ServerHostApplication](src/ServerHostApplication)
 A console-based host application demonstrating the complete startup pipeline:
 
 1. **Layered Configuration:** Loads default, environment-specific (`Prod`/`Dev`), and instance-specific configuration files.
@@ -65,10 +65,10 @@ A console-based host application demonstrating the complete startup pipeline:
 
 ---
 
-### 3. [ServerWebApplication](./ServerWebApplication)
+### 3. [ServerWebApplication](src/ServerWebApplication)
 Builds upon `ServerHostApplication` using an asynchronous lifecycle on **[Kestrel](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/servers/kestrel)**:
 
-* **REST API:** [Minimal APIs](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis) secured with [JWT Bearer Authentication](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/configure-jwt-bearer-authentication) and [Authorization](./ServerWebApplication/Authentication).
+* **REST API:** [Minimal APIs](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis) secured with [JWT](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/configure-jwt-bearer-authentication) Bearer [Authentication](src/ServerWebApplication/Sources/Authentication) and [Authorization](src/ServerWebApplication/Sources/Authorization).
 * **gRPC:** [gRPC services](https://learn.microsoft.com/en-us/aspnet/core/grpc/basics) configured with authentication and authorization.
 * **Documentation & TLS:** Automatic endpoint documentation via [OpenAPI](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/openapi/overview) and self-signed certificate generation for local development.
 

@@ -1,6 +1,7 @@
 <Solution>
-  <Project Path="Toolbox\Toolbox.csproj" />
-  <Project Path="CommonHosting\CommonHosting.csproj" />
-  <Project Path="ServerWebApplication\ServerWebApplication.csproj" />
-  <Project Path="ServerHostApplication\ServerHostApplication.csproj" />
+  <Project Path="src/Toolbox/Toolbox.csproj" />
+  <Project Path="src/CommonHosting/CommonHosting.csproj" />
+  <Project Path="src/ServerWebApplication/ServerWebApplication.csproj" />
+  <Project Path="src/ServerHostApplication/ServerHostApplication.csproj" />
+  <Project Path="tests/Toolbox.Tests/Toolbox.Tests.csproj" />
 </Solution>
