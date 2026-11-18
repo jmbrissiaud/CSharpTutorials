@@ -9,6 +9,7 @@ using Mis.CommonHosting.EntityFramework;
 using Mis.CommonHosting.HostedServices;
 using Mis.CommonHosting.Logging.ZLogger;
 using Mis.Logging;
+using Mis.Toolbox.System;
 
 namespace Mis.ServerHostApplication;
 
@@ -49,6 +50,8 @@ public class Program
             // Refresh the logger with the final complete logger (with all providers and configurations)
             ILogger<Program> logger = targetLoggerFactory.CreateLogger<Program>();
             proxyLogger.SetLogger(logger);
+            using var rollbackLogger = Disposable.Create(() => proxyLogger.SetLogger(bootstrapLogger));
+
 
             logger.LogInformation("***************************************************************");
             logger.LogInformation("*                         Rock & roll                         *");
@@ -97,7 +100,6 @@ public class Program
             logger.LogInformation("***************************************************************");
             logger.LogInformation("*                          I'll be back                       *");
             logger.LogInformation("***************************************************************");
-            proxyLogger.SetLogger(bootstrapLogger);
         }
         catch (Exception ex)
         {
