@@ -10,6 +10,24 @@ namespace Mis.Toolbox.Tests.Sources.Text;
 [TestFixture]
 public class PatternMapperTests
 {
+    [Test]
+    public void Constructor_NullSyncMapper_ThrowsArgumentNullException()
+    {
+        var regex = new Regex(@"\{(\w+)\}");
+        Func<string, string?>? nullMapper = null;
+
+        Assert.Throws<ArgumentNullException>(() => new PatternMapper(regex, nullMapper!));
+    }
+
+    [Test]
+    public void Constructor_NullAsyncMapper_ThrowsArgumentNullException()
+    {
+        var regex = new Regex(@"\{(\w+)\}");
+        Func<string, CancellationToken, Task<string?>>? nullMapper = null;
+
+        Assert.Throws<ArgumentNullException>(() => new PatternMapper(regex, nullMapper!));
+    }
+
     [TestCase(@"abc")]               // 0 groupe de capture
     [TestCase(@"(a)(b)")]            // 2 groupes de capture
     [TestCase(@"(?<g1>a)(?<g2>b)")]  // 2 groupes nommés
@@ -75,6 +93,30 @@ public class PatternMapperTests
         Assert.That(result, Is.EqualTo("Bonjour Alice, bienvenue à Paris dans le {departement}."));
     }
 
+    [TestCase(null, null)]
+    [TestCase("", "")]
+    public async Task MapAsync_NullOrEmptyInput_ReturnsInputAsIs(string? input, string? expected)
+    {
+        var regex = new Regex(@"\{(\w+)\}");
+        var mapper = new PatternMapper(regex, async (s, ct) => await Task.FromResult(s));
+
+        var result = await mapper.MapAsync(input!);
+
+        Assert.That(result, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public async Task MapAsync_NoMatchesFound_ReturnsInputAsIs()
+    {
+        var regex = new Regex(@"\{(\w+)\}");
+        var mapper = new PatternMapper(regex, async (s, ct) => await Task.FromResult(s.ToUpper()));
+
+        string input = "Texte sans balises";
+        string result = await mapper.MapAsync(input);
+
+        Assert.That(result, Is.EqualTo(input));
+    }
+
     [Test]
     public async Task MapAsync_AsyncMapper_ReplacesValuesCorrectly()
     {
@@ -131,6 +173,46 @@ public class PatternMapperTests
         {
             await mapper.MapAsync("Hello {world}", cts.Token);
         });
+    }
+
+    [Test]
+    public async Task MapAsync_AsyncMapperReturnsNull_KeepsOriginalMatch()
+    {
+        // Arrange
+        var regex = new Regex(@"\{(\w+)\}");
+        var mapper = new PatternMapper(regex, async (variableName, ct) =>
+        {
+            await Task.Delay(1, ct);
+            return variableName == "connu" ? "ValeurRésolue" : null;
+        });
+
+        string input = "Test {connu} et {inconnu}";
+
+        // Act
+        string result = await mapper.MapAsync(input);
+
+        // Assert
+        Assert.That(result, Is.EqualTo("Test ValeurRésolue et {inconnu}"));
+    }
+
+    [Test]
+    public void Map_CallingSyncOnAsyncMapperReturningNull_KeepsOriginalMatch()
+    {
+        // Arrange
+        var regex = new Regex(@"\{(\w+)\}");
+        var mapper = new PatternMapper(regex, async (variableName, ct) =>
+        {
+            await Task.Delay(1, ct);
+            return variableName == "connu" ? "ValeurRésolue" : null;
+        });
+
+        string input = "Test {connu} et {inconnu}";
+
+        // Act
+        string result = mapper.Map(input);
+
+        // Assert
+        Assert.That(result, Is.EqualTo("Test ValeurRésolue et {inconnu}"));
     }
 
     [Test]
