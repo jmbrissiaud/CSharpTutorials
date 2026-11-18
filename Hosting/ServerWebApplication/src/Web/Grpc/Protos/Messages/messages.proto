@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+option csharp_namespace = "Mis.ServerWebApplication.Protos";
+
+package Mis.ServerWebApplication;
+
+message EmptyRequest {}
+
+message StatusRequest {}
+
+message StatusResponse {
+  string status = 1;
+  string version = 2;
+  string environment = 3;
+  int64 uptime_seconds = 4;
+}
+
+message UserDto {
+  int32 id = 1;
+  string username = 2;
+  string roles = 3;
+}
+
+message UsersResponse {
+  repeated UserDto users = 1;
+}

@@ -1,0 +1,4 @@
+{
+  "8f93a12b-7c4d-4e2f-9a1b-3c5d7e9f1a3b": "Data Source=[AppVariables:DataDirectory]/Sqlite/app.Dev.db",
+  "12345678-abcd-ef00-1234-56789abcdef0": "Data Source=[AppVariables:DataDirectory]/Sqlite/app.Prd.db"
+}

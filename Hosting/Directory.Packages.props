@@ -1,0 +1,32 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <Grpc_AspNetCore>2.85.0</Grpc_AspNetCore>
+    <Microsoft_System_Version>10.0.15</Microsoft_System_Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer " Version="$(Microsoft_System_Version)" />
+    <PackageVersion Include="Microsoft.AspNetCore.DataProtection.Abstractions" Version="$(Microsoft_System_Version)" />
+    <PackageVersion Include="Microsoft.AspNetCore.DataProtection.Extensions" Version="$(Microsoft_System_Version)" />
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="$(Microsoft_System_Version)" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="$(Microsoft_System_Version)" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="$(Microsoft_System_Version)" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="$(Microsoft_System_Version)" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="$(Microsoft_System_Version)" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="$(Microsoft_System_Version)" />
+    <PackageVersion Include="Microsoft.Extensions.Identity.Core" Version="$(Microsoft_System_Version)" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="$(Microsoft_System_Version)" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="$(Microsoft_System_Version)" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.EventLog" Version="$(Microsoft_System_Version)" />
+
+    <PackageVersion Include="Grpc.AspNetCore" Version="$(Grpc_AspNetCore)" />
+    <PackageVersion Include="Grpc.AspNetCore.Server.Reflection" Version="$(Grpc_AspNetCore)" />
+    <PackageVersion Include="Scalar.AspNetCore " Version="2.21.0" />
+    <PackageVersion Include="ZLogger " Version="2.6.2" />
+  </ItemGroup>
+</Project>

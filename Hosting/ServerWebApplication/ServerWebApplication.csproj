@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Server GC is often better for high-throughput benchmarks -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <UserSecretsId>f7e9acc0-398d-4db9-92bc-57d41e462d13</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Grpc.AspNetCore" />
+    <PackageReference Include="Grpc.AspNetCore.Server.Reflection" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Scalar.AspNetCore" />
+    
+    <PackageReference Include="ZLogger" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../CommonHosting/CommonHosting.csproj" />
+    <ProjectReference Include="../Toolbox/Toolbox.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Protobuf Include="src/Web/Grpc/Protos/Messages/**/*.proto" GrpcServices="None" AdditionalImportDirs="src/Web/Grpc/Protos" />
+    <Protobuf Include="src/Web/Grpc/Protos/Services/**/*.proto" GrpcServices="Server" AdditionalImportDirs="src/Web/Grpc/Protos" />
+  </ItemGroup>
+  
+  <ItemGroup>
+    <Content Include="appsettings.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="appsettings.Development.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="appsettings.Production.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Config\appsettings.Instance.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Config\vault-mock.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+</Project>

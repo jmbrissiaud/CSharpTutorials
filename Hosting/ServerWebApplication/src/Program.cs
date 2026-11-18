@@ -1,0 +1,157 @@
+using System;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Mis.CommonHosting;
+using Mis.CommonHosting.Configuration;
+using Mis.CommonHosting.EntityFramework;
+using Mis.CommonHosting.HostedServices;
+using Mis.CommonHosting.Logging.ZLogger;
+using Mis.Logging;
+using Mis.ServerWebApplication.Authentication;
+using Mis.ServerWebApplication.Authorization;
+using Mis.ServerWebApplication.Web;
+using Mis.ServerWebApplication.Web.Grpc;
+using Mis.ServerWebApplication.Web.Rest;
+using Mis.ServerWebApplication.Web.Rest.Endpoints;
+
+namespace Mis.ServerWebApplication;
+
+public class Program
+{
+    // Purposely made async for this exwample, but you can also use the synchronous version of Main if you prefer.
+    public static async Task Main(string[] args)
+    {
+        using var bootstrapLoggerFactory = BootstrapLoggerFactory.CreateBootstrapLoggerFactory();
+
+        ILogger<Program> bootstrapLogger = bootstrapLoggerFactory.CreateLogger<Program>();
+        ProxyLogger<Program> proxyLogger = new ProxyLogger<Program>(bootstrapLogger);
+
+        ProgramHelper.CatchAndDumpUnhandledExceptions(proxyLogger);
+
+        try
+        {
+            WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+
+            await builder.Configuration.ResolveVariables(builder.Configuration);
+            // Load additional configuration to override default settings. This allows for environment-specific configurations without re-delivering the application
+            string? instanceConfigPath = builder.Configuration["InstanceConfigPath"];
+            if (!string.IsNullOrEmpty(instanceConfigPath))
+            {
+                builder.Configuration.AddJsonFile(
+                    path: instanceConfigPath,
+                    optional: true
+                );
+            }
+
+            // Target logger factory created here in case it requires some parameters in configuration
+            using var targetLoggerFactory = LoggerFactory.Create(loggingBuilder =>
+            {
+                loggingBuilder.ClearProviders();
+                // Setup logger with ZLogger (console and file)
+                loggingBuilder.AddZLoggerInternal(builder);
+            });
+            // Refresh the logger with the final complete logger (with all providers and configurations)
+            ILogger<Program> logger = targetLoggerFactory.CreateLogger<Program>();
+            proxyLogger.SetLogger(logger);
+
+            logger.LogInformation("***************************************************************");
+            logger.LogInformation("*                         Rock & roll                         *");
+            logger.LogInformation("***************************************************************");
+
+            // Log the configuration at this point before resolving secrets without revealing them
+            logger.LogInformation("Application is starting with the following configuration:\n{ConfigurationSnapshot}", ProgramHelper.ToFormattedString(ConfigurationSourceTracker.BuildHierarchicalJsonWithSources(builder.Configuration)));
+
+            builder.Logging.ClearProviders();
+            builder.Logging.AddLoggerFactory(targetLoggerFactory);
+
+            // Retrieve locally stored secrets for developpement environment
+            // See https://learn.microsoft.com/en-us/aspnet/core/security/app-secrets?view=aspnetcore-10.0&tabs=windows%2Cpowershell
+            builder.Configuration.AddUserSecrets<Program>();
+            // No hot reload is possible for secrets afterward
+            await builder.Configuration.DecryptConfigurationTree(targetLoggerFactory);
+
+            // Setup entity framework persistency
+            builder.AddEntityFrameworkInternal();
+
+            // Setup authentication and authorization
+            builder.AddAuthenticationInternal();
+            builder.Services.AddAuthorizationInternal();
+
+            // Register services for global error management and logging
+            builder.Services.AddProblemDetails();
+            builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+
+            // Register services for gRPC, REST and documentation (OpenAPI) controllers
+            builder.ConfigureInternal();
+            builder.Services.AddControllers();
+            builder.Services.AddEndpointsApiExplorer();
+            builder.Services.AddOpenApiInternal();
+
+            builder.AddGrpcInternal();
+
+            // Register hosted services for background processing and lifecycle events
+            // Order of registration matters: the first registered service will be started first and stopped last.
+            builder.Services.AddHostedService<DummyHostedService>();
+            builder.Services.AddHostedService<DummyBackgroundService>();
+
+            // Build the application
+            await using (WebApplication host = builder.Build())
+            {
+                try
+                {
+                    logger.LogInformation("Initialize the application...");
+
+                    // Init local DB to simulate a real remote distant persistency service
+                    host.Services.EnsureDbIsCorrect();
+
+                    // To support both HTTP and HTTPS, we need to redirect HTTP to HTTPS. This is important for security, especially when dealing with authentication and sensitive data.
+                    host.UseHttpsRedirection();
+
+                    // Activate authentication and authorization middleware in the request pipeline
+                    host.UseAuthentication();
+                    host.UseAuthorization();
+
+                    // Controllers mapping
+                    host.MapControllersInternal();
+                    host.MapGrpcInternal();
+
+                    // In development, we want to see detailed error pages and have access to the OpenAPI documentation. In production, we want to handle exceptions gracefully without exposing sensitive information.
+                    if (host.Environment.IsDevelopment())
+                    {
+                        host.UseDeveloperExceptionPage();
+                        host.MapOpenApiInternal();
+                    }
+                    else
+                    {
+                        host.UseExceptionHandler();
+                    }
+
+                    // Start the application
+                    logger.LogInformation("Starting the application...");
+                    // Don't use RunAsync if you want to control host disposal. RunAsync is extension method that dispose host before returning
+                    await host.StartAsync();
+                    await host.WaitForShutdownAsync();
+                    logger.LogInformation("Terminating the application...");
+                }
+                catch (Exception ex)
+                {
+                    logger.LogCritical(ex, "Application terminated unexpectedly");
+                }
+            }
+            logger.LogInformation("***************************************************************");
+            logger.LogInformation("*                          I'll be back                       *");
+            logger.LogInformation("***************************************************************");
+            proxyLogger.SetLogger(bootstrapLogger);
+        }
+        catch (Exception ex)
+        {
+            // Because here whatever happen host and corresponfing logger has been disposed
+            bootstrapLogger.LogCritical(ex, "Application terminated unexpectedly");
+        }
+    }
+}

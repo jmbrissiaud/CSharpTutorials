@@ -1,0 +1,57 @@
+﻿using System.Collections.Generic;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.OpenApi;
+using Scalar.AspNetCore;
+
+namespace Mis.ServerWebApplication.Web.Rest;
+
+public static class RestExtensions
+{
+    public static IServiceCollection AddOpenApiInternal(this IServiceCollection serviceCollection)
+    {
+        serviceCollection.AddOpenApi(options =>
+        {
+            options.AddDocumentTransformer((document, context, cancellationToken) =>
+            {
+                var components = document.Components ??= new OpenApiComponents();
+                var securitySchemes = components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+
+                // 1. Security scheme definition
+                var bearerScheme = new OpenApiSecurityScheme
+                {
+                    Type = SecuritySchemeType.Http,
+                    Scheme = "bearer",
+                    BearerFormat = "JWT",
+                    Description = "Enter your JWT token as: ******"
+                };
+
+                securitySchemes.Add("Bearer", bearerScheme);
+
+                // 2. Global application by directly associating the scheme instance
+                document.Security ??= [];
+                document.Security.Add(new OpenApiSecurityRequirement
+                {
+                    {
+                        new OpenApiSecuritySchemeReference("Bearer", document),
+                        new List<string>()
+                    }
+                });
+
+                return Task.CompletedTask;
+            });
+        });
+
+        return serviceCollection;
+    }
+
+    public static IEndpointRouteBuilder MapOpenApiInternal(this IEndpointRouteBuilder host)
+    {
+        host.MapOpenApi(); // Expose the OpenAPI JSON at /openapi/v1.json
+        host.MapScalarApiReference(); // (open the /scalar/v1 URL in your browser)
+
+        return host;
+    }
+}
