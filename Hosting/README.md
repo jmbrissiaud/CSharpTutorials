@@ -46,6 +46,8 @@ Provides modular building blocks and implementation examples:
 * **[Configuration](src/CommonHosting/Sources/Configuration):** Helpers to resolve variable placeholders and decrypt secrets retrieved from a vault.
 * **[EntityFramework](src/CommonHosting/Sources/EntityFramework):** Basic [Entity Framework Core](https://learn.microsoft.com/en-us/ef/core/) setup using a local [SQLite](https://learn.microsoft.com/en-us/ef/core/get-started/overview/first-app?tabs=netcore-cli) database file to manage users.
 * **[HostedServices](src/CommonHosting/Sources/HostedServices):** Sample background services integrated into the host lifecycle.
+  * **DummyHostedService** Just to show the different lifecycle steps
+  * **DummyBackgroundService** Shows background service simulating client API endlessly requesting **ServerWebApplication**
 * **[Security](src/CommonHosting/Sources/Security):**
   * **[Crypt](src/CommonHosting/Sources/Security/Crypt):** AES symmetric encryption example for decoding configuration entries.
   * **[Vault](src/CommonHosting/Sources/Security/Vault):** Simulates a secret vault service with a local backup fallback in case of unavailability.

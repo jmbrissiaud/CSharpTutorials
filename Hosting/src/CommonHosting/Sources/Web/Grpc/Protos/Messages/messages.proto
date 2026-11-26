@@ -1,8 +1,8 @@
 syntax = "proto3";
 
-option csharp_namespace = "Mis.ServerWebApplication.Protos";
+option csharp_namespace = "Mis.CommonHosting.Protos";
 
-package Mis.ServerWebApplication;
+package Mis.CommonHosting;
 
 message EmptyRequest {}
 
@@ -15,12 +15,12 @@ message StatusResponse {
   int64 uptime_seconds = 4;
 }
 
-message UserDto {
+message UserResponse {
   int32 id = 1;
   string username = 2;
   string roles = 3;
 }
 
 message UsersResponse {
-  repeated UserDto users = 1;
+  repeated UserResponse users = 1;
 }

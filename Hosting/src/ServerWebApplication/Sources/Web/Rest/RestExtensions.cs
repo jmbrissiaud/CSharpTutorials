@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,14 +29,14 @@ public static class RestExtensions
                     Description = "Enter your JWT token as: ******"
                 };
 
-                securitySchemes.Add("Bearer", bearerScheme);
+                securitySchemes.Add(JwtBearerDefaults.AuthenticationScheme, bearerScheme);
 
                 // 2. Global application by directly associating the scheme instance
                 document.Security ??= [];
                 document.Security.Add(new OpenApiSecurityRequirement
                 {
                     {
-                        new OpenApiSecuritySchemeReference("Bearer", document),
+                        new OpenApiSecuritySchemeReference(JwtBearerDefaults.AuthenticationScheme, document),
                         new List<string>()
                     }
                 });

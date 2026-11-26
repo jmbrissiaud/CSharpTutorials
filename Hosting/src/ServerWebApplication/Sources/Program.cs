@@ -7,12 +7,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Mis.CommonHosting;
+using Mis.CommonHosting.Authentication.Client;
 using Mis.CommonHosting.Configuration;
 using Mis.CommonHosting.EntityFramework;
 using Mis.CommonHosting.HostedServices;
 using Mis.CommonHosting.Logging.ZLogger;
 using Mis.Logging;
-using Mis.ServerWebApplication.Authentication;
+using Mis.ServerWebApplication.Authentication.Server;
 using Mis.ServerWebApplication.Authorization;
 using Mis.ServerWebApplication.Web;
 using Mis.ServerWebApplication.Web.Grpc;
@@ -81,7 +82,7 @@ public class Program
             builder.AddEntityFrameworkInternal();
 
             // Setup authentication and authorization
-            builder.AddAuthenticationInternal();
+            builder.AddAuthenticationServerInternal();
             builder.Services.AddAuthorizationInternal();
 
             // Register services for global error management and logging
@@ -94,12 +95,15 @@ public class Program
             builder.Services.AddEndpointsApiExplorer();
             builder.Services.AddOpenApiInternal();
 
+             builder.Services.AddEndPointsInternal();
             builder.AddGrpcInternal();
 
+            // Register client side authentication used by below services
+            string baseAddress = builder.Configuration["Url"] ?? throw new InvalidOperationException("'Url' is missing in configuration");
+            builder.Services.AddAuthenticationClientInternal(builder.Environment, "JwtAuth", "User", "api.read");
+
             // Register hosted services for background processing and lifecycle events
-            // Order of registration matters: the first registered service will be started first and stopped last.
-            builder.Services.AddHostedService<DummyHostedService>();
-            builder.Services.AddHostedService<DummyBackgroundService>();
+            builder.Services.AddHostedServicesInternal(builder.Environment, new Uri(baseAddress), TimeSpan.FromSeconds(15));
 
             // Build the application
             await using (WebApplication host = builder.Build())

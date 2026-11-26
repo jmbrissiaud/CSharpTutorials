@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+option csharp_namespace = "Mis.CommonHosting.Protos";
+
+package Mis.CommonHosting;
+
+import "Messages/messages.proto";
+
+service AppService {
+  // Equivalent of /api/status (public access)
+  rpc GetStatus (StatusRequest) returns (StatusResponse);
+
+  // Current User description (restricted to User role)
+  rpc GetCurrentUser (EmptyRequest) returns (UserResponse);
+
+  // Users list (restricted to Admin role)
+  rpc GetUsers (EmptyRequest) returns (UsersResponse);
+}

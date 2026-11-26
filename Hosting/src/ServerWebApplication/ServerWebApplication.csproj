@@ -23,11 +23,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Protobuf Include="Sources/Web/Grpc/Protos/Messages/**/*.proto" GrpcServices="None" AdditionalImportDirs="Sources/Web/Grpc/Protos" />
-    <Protobuf Include="Sources/Web/Grpc/Protos/Services/**/*.proto" GrpcServices="Server" AdditionalImportDirs="Sources/Web/Grpc/Protos" />
-  </ItemGroup>
-  
-  <ItemGroup>
     <Content Include="appsettings.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

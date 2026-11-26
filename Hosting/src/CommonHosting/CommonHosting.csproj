@@ -4,6 +4,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Grpc.AspNetCore" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.Abstractions" />
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.Extensions" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
@@ -15,6 +17,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Protobuf Include="Sources/Web/Grpc/Protos/Messages/**/*.proto" GrpcServices="None" AdditionalImportDirs="Sources/Web/Grpc/Protos" />
+    <Protobuf Include="Sources/Web/Grpc/Protos/Services/**/*.proto" GrpcServices="Both" AdditionalImportDirs="Sources/Web/Grpc/Protos" />
+  </ItemGroup>
+  
+    <ItemGroup>
     <ProjectReference Include="../Toolbox/Toolbox.csproj" />
   </ItemGroup>
 

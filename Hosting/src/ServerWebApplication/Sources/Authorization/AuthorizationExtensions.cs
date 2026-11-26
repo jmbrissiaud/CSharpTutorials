@@ -1,5 +1,5 @@
 using System;
-using System.Security.Claims;
+using System.IdentityModel.Tokens.Jwt;
 using Microsoft.Extensions.DependencyInjection;
 using Mis.CommonHosting.EntityFramework.Model;
 
@@ -25,7 +25,7 @@ public static class AuthorizationExtensions
             options.AddPolicy(AuthorizationPolicies.AtMost25, policy => 
                 policy.RequireAssertion(context =>
                 {
-                    var dobClaim = context.User.FindFirst(c => c.Type == ClaimTypes.DateOfBirth);
+                    var dobClaim = context.User.FindFirst(c => c.Type == JwtRegisteredClaimNames.Birthdate);
 
                     if (dobClaim != null && DateTime.TryParse(dobClaim.Value, out DateTime birthDate))
                     {
@@ -38,7 +38,7 @@ public static class AuthorizationExtensions
             options.AddPolicy(AuthorizationPolicies.AtLeast40, policy => 
                 policy.RequireAssertion(context =>
                 {
-                    var dobClaim = context.User.FindFirst(c => c.Type == ClaimTypes.DateOfBirth);
+                    var dobClaim = context.User.FindFirst(c => c.Type == JwtRegisteredClaimNames.Birthdate);
 
                     if (dobClaim != null && DateTime.TryParse(dobClaim.Value, out DateTime birthDate))
                     {

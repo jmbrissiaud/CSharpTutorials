@@ -1,9 +1,9 @@
 using System;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Mis.CommonHosting;
+using Mis.CommonHosting.Authentication.Client;
 using Mis.CommonHosting.Configuration;
 using Mis.CommonHosting.EntityFramework;
 using Mis.CommonHosting.HostedServices;
@@ -72,10 +72,12 @@ public class Program
             // Setup entity framework persistency
             builder.AddEntityFrameworkInternal();
 
+            // Register client side authentication used by below services
+            string baseAddress = builder.Configuration["Url"] ?? throw new InvalidOperationException("'Url' is missing in configuration");
+            builder.Services.AddAuthenticationClientInternal(builder.Environment, "JwtAuth", "User", "api.read");
+
             // Register hosted services for background processing and lifecycle events
-            // Order of registration matters: the first registered service will be started first and stopped last.
-            builder.Services.AddHostedService<DummyHostedService>();
-            builder.Services.AddHostedService<DummyBackgroundService>();
+            builder.Services.AddHostedServicesInternal(builder.Environment, new Uri(baseAddress), TimeSpan.FromSeconds(15));
 
             // Build the application
             using (IHost host = builder.Build())

@@ -10,11 +10,11 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using Mis.CommonHosting.EntityFramework.Model;
 
-namespace Mis.ServerWebApplication.Authentication;
+namespace Mis.ServerWebApplication.Authentication.Server;
 
 public static class AuthenticationExtensions
 {
-    public static IHostApplicationBuilder AddAuthenticationInternal(this IHostApplicationBuilder builder)
+    public static IHostApplicationBuilder AddAuthenticationServerInternal(this IHostApplicationBuilder builder)
     {
         var jwtKey = builder.Configuration["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key is missing.");
         var keyBytes = Encoding.UTF8.GetBytes(jwtKey);
@@ -37,13 +37,15 @@ public static class AuthenticationExtensions
         return builder;
     }
 
-    public static string BuildAccessToken(this User user, IConfiguration configuration)
+    public sealed record IssuedAccessToken(string Token, TimeSpan Validity);
+
+    public static IssuedAccessToken BuildAccessToken(this User user, IConfiguration configuration)
     {
         var claims = new List<Claim>
         {
-            new Claim(ClaimTypes.Name, user.Username),
-            new Claim(ClaimTypes.DateOfBirth, user.BirthDate.ToString("yyyy-MM-dd")),
-            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString())
+            new Claim(JwtRegisteredClaimNames.Name, user.Username),
+            new Claim(JwtRegisteredClaimNames.Birthdate, user.BirthDate.ToString("yyyy-MM-dd")), // TODO Remove here and retrieve from EF database
+            new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString())
         };
 
         // Dynamically add ALL user roles as separate claims
@@ -56,16 +58,18 @@ public static class AuthenticationExtensions
         var tokenHandler = new JwtSecurityTokenHandler();
         var key = Encoding.UTF8.GetBytes(configuration["Jwt:Key"]!);
 
+        var validity = TimeSpan.FromHours(2);
+
         var tokenDescriptor = new SecurityTokenDescriptor
         {
             Subject = new ClaimsIdentity(claims),
-            Expires = DateTime.UtcNow.AddHours(2),
+            Expires = DateTime.UtcNow + validity,
             Issuer = configuration["Jwt:Issuer"],
             Audience = configuration["Jwt:Audience"],
             SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(key), SecurityAlgorithms.HmacSha256Signature)
         };
 
         var token = tokenHandler.CreateToken(tokenDescriptor);
-        return tokenHandler.WriteToken(token);
+        return new IssuedAccessToken(tokenHandler.WriteToken(token), validity);
     }
 }
