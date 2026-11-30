@@ -22,7 +22,6 @@ public class DummyBackgroundService : BackgroundService, IAsyncDisposable
     private readonly ILogger<DummyBackgroundService> logger;
     private readonly IHttpClientFactory httpClientFactory;
     private readonly AppServiceClient grpcClient;
-    private readonly string endpointUrl; // TODO Useless
     private readonly PeriodicTimer timer = new(TimeSpan.FromMinutes(1));
 
     public DummyBackgroundService(
@@ -34,8 +33,6 @@ public class DummyBackgroundService : BackgroundService, IAsyncDisposable
         this.logger = logger;
         this.httpClientFactory = httpClientFactory; 
         this.grpcClient = grpcClient; 
-        endpointUrl = configuration["Urls"]?.Split(";")?.FirstOrDefault()
-            ?? throw new InvalidOperationException("'Urls' is missing in configuration");
    }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -70,9 +67,11 @@ public class DummyBackgroundService : BackgroundService, IAsyncDisposable
     {
         logger.LogInformation("ProcessBatchRestAsync started at {Time}.", DateTimeOffset.UtcNow);
 
+        Uri? uri = null;
         try
         {
             HttpClient client = httpClientFactory.CreateClient(HttpClientServiceProviderKey);
+            uri = client.BaseAddress;
 
             using (HttpResponseMessage retryResponse = await SendNoRightRequiredGetAsync(client, cancellationToken))
             {
@@ -97,11 +96,11 @@ public class DummyBackgroundService : BackgroundService, IAsyncDisposable
         }
         catch (HttpRequestException ex)
         {
-            logger.LogWarning(ex, "HTTP error while calling {Url}. Will retry on next tick.", endpointUrl);
+            logger.LogWarning(ex, "HTTP error while calling {Url}. Will retry on next tick.", uri);
         }
         catch (JsonException ex)
         {
-            logger.LogError(ex, "Invalid JSON received from {Url}.", endpointUrl);
+            logger.LogError(ex, "Invalid JSON received from {Url}.", uri);
         }
 
         logger.LogInformation("ProcessBatchRestAsync completed at {Time}.", DateTimeOffset.UtcNow);
@@ -143,11 +142,11 @@ public class DummyBackgroundService : BackgroundService, IAsyncDisposable
         }
         catch (RpcException ex)
         {
-            logger.LogWarning(ex, "gRPC error ({StatusCode}) while calling {GrpcUrl}. Will retry on next tick.", ex.StatusCode, endpointUrl);
+            logger.LogWarning(ex, "gRPC error ({StatusCode}) while calling endpoint. Will retry on next tick.", ex.StatusCode);
         }
         catch (JsonException ex)
         {
-            logger.LogError(ex, "Invalid JSON received from {Url}.", endpointUrl);
+            logger.LogError(ex, "Invalid JSON received");
         }
 
         logger.LogInformation("ProcessBatchGrpcAsync completed at {Time}.", DateTimeOffset.UtcNow);
@@ -182,8 +181,7 @@ public class DummyBackgroundService : BackgroundService, IAsyncDisposable
         JsonElement payload = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
 
         logger.LogInformation(
-            "Received JSON response from {Url}: {JsonPayload}",
-            endpointUrl,
+            "Received JSON response: {JsonPayload}",
             payload);
     }
 

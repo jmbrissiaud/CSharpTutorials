@@ -2,6 +2,7 @@
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.OpenApi;
@@ -11,9 +12,12 @@ namespace Mis.ServerWebApplication.Web.Rest;
 
 public static class RestExtensions
 {
+    private const string ScalarPrefix = "scalar";
+    private const string DocumentName = "v1";
+
     public static IServiceCollection AddOpenApiInternal(this IServiceCollection serviceCollection)
     {
-        serviceCollection.AddOpenApi(options =>
+        serviceCollection.AddOpenApi(DocumentName, options =>
         {
             options.AddDocumentTransformer((document, context, cancellationToken) =>
             {
@@ -50,9 +54,11 @@ public static class RestExtensions
 
     public static IEndpointRouteBuilder MapOpenApiInternal(this IEndpointRouteBuilder host)
     {
-        host.MapOpenApi(); // Expose the OpenAPI JSON at /openapi/v1.json
-        host.MapScalarApiReference(); // (open the /scalar/v1 URL in your browser)
+        host.MapOpenApi(); // Expose the OpenAPI JSON at /openapi/v1.json ((or /openapi/{documentName}.json))
+        host.MapScalarApiReference();
 
+        host.MapGet("/", () => Results.Redirect($"/{ScalarPrefix}/{DocumentName}")) // Auto redirect 
+            .ExcludeFromDescription();
         return host;
     }
 }
