@@ -44,7 +44,6 @@ public static class AuthenticationExtensions
         var claims = new List<Claim>
         {
             new Claim(JwtRegisteredClaimNames.Name, user.Username),
-            new Claim(JwtRegisteredClaimNames.Birthdate, user.BirthDate.ToString("yyyy-MM-dd")), // TODO Remove here and retrieve from EF database
             new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString())
         };
 
