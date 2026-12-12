@@ -22,6 +22,11 @@ public sealed class BearerTokenDelegatingHandler : DelegatingHandler
         this.scope = scope;
     }
 
+    public Task<string> GetTokenAsync(CancellationToken cancellationToken = default)
+    {
+        return tokenProvider.GetTokenAsync(scope, cancellationToken);
+    }
+
     protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
         CancellationToken cancellationToken)
