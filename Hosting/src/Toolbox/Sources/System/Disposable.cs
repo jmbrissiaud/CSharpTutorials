@@ -2,7 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Mis.Toolbox.System;
+namespace Mis.System;
 
 public static class Disposable
 {

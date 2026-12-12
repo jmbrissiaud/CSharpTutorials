@@ -50,7 +50,7 @@ public class FileVaultSecretResolver : IVaultSecretResolver
                     {
                         // Cross-platform decryption managed by ASP.NET Core Data Protection
                         byte[] decryptedBytes = protector.Unprotect(encryptedBytes);
-                        string jsonContent = System.Text.Encoding.UTF8.GetString(decryptedBytes);
+                        string jsonContent = global::System.Text.Encoding.UTF8.GetString(decryptedBytes);
                         
                         secrets = JsonSerializer.Deserialize<Dictionary<string, string>>(jsonContent) 
                                    ?? new Dictionary<string, string>();
@@ -102,7 +102,7 @@ public class FileVaultSecretResolver : IVaultSecretResolver
                 jsonContent = JsonSerializer.Serialize(secrets, new JsonSerializerOptions { WriteIndented = true });
             }
 
-            byte[] plainBytes = System.Text.Encoding.UTF8.GetBytes(jsonContent);
+            byte[] plainBytes = global::System.Text.Encoding.UTF8.GetBytes(jsonContent);
 
             // Secure cross-platform encryption
             byte[] encryptedBytes = protector.Protect(plainBytes);

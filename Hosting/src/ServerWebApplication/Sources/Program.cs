@@ -19,7 +19,7 @@ using Mis.ServerWebApplication.Web;
 using Mis.ServerWebApplication.Web.Grpc;
 using Mis.ServerWebApplication.Web.Rest;
 using Mis.ServerWebApplication.Web.Rest.Endpoints;
-using Mis.Toolbox.System;
+using Mis.System;
 
 namespace Mis.ServerWebApplication;
 

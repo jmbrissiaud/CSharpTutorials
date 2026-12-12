@@ -1,7 +1,7 @@
 <Project>
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <UseArtifactsOutput>true</UseArtifactsOutput>
     <RootNamespace>Mis.$(MSBuildProjectName)</RootNamespace>
@@ -11,8 +11,8 @@
     <Authors>Jean-Michel Brissiaud</Authors>
     <Copyright>Copyright © $([System.DateTime]::Now.Year)</Copyright>
 	  <PackageLicenseExpression>Hippocratic-3.0</PackageLicenseExpression>
-	  <!--RepositoryType>git</RepositoryType>
-    <RepositoryUrl>https://github.com/jmbrissiaud/votre-repo</RepositoryUrl-->
+	  <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/jmbrissiaud/CSharpTutorials</RepositoryUrl>
   </PropertyGroup>
 
   <ItemGroup Condition="Exists('Sources')">

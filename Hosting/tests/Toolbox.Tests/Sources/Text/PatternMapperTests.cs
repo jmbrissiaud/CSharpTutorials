@@ -3,9 +3,8 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
-using Mis.Text;
 
-namespace Mis.Toolbox.Tests.Sources.Text;
+namespace Mis.Text.Tests;
 
 [TestFixture]
 public class PatternMapperTests
