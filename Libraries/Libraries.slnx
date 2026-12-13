@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="../Directory.Build.props" />
+    <File Path="../Directory.Packages.props" />
+  </Folder>
+
+  <Project Path="src/Toolbox/Toolbox.csproj" />
+  <Project Path="tests/Toolbox.Tests/Toolbox.Tests.csproj" />
+</Solution>

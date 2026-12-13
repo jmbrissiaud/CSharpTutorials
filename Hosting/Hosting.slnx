@@ -4,9 +4,8 @@
     <File Path="../Directory.Packages.props" />
   </Folder>
 
-  <Project Path="src/Toolbox/Toolbox.csproj" />
+  <Project Path="../Libraries/src/Toolbox/Toolbox.csproj" />
   <Project Path="src/CommonHosting/CommonHosting.csproj" />
   <Project Path="src/ServerWebApplication/ServerWebApplication.csproj" />
   <Project Path="src/ServerHostApplication/ServerHostApplication.csproj" />
-  <Project Path="tests/Toolbox.Tests/Toolbox.Tests.csproj" />
 </Solution>

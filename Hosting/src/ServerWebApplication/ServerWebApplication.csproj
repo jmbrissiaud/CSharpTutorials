@@ -19,7 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../CommonHosting/CommonHosting.csproj" />
-    <ProjectReference Include="../Toolbox/Toolbox.csproj" />
+    <ProjectReference Include="../../../Libraries/src/Toolbox/Toolbox.csproj" />
   </ItemGroup>
 
   <ItemGroup>
