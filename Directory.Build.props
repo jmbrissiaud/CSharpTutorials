@@ -19,4 +19,8 @@
     <Folder Include="Sources" NamespaceProvider="false" />
   </ItemGroup>
 
+  <PropertyGroup>
+    <Features>$(Features);runtime-async=on</Features>
+  </PropertyGroup>
+
 </Project>

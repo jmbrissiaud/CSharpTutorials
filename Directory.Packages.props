@@ -26,7 +26,7 @@
     <PackageVersion Include="Microsoft.Extensions.Logging.EventLog" Version="$(Microsoft_System_Version)" />
     <PackageVersion Include="Grpc.AspNetCore" Version="$(Grpc_AspNetCore)" />
     <PackageVersion Include="Grpc.AspNetCore.Server.Reflection" Version="$(Grpc_AspNetCore)" />
-    <PackageVersion Include="Scalar.AspNetCore " Version="3.5.2" />
+    <PackageVersion Include="Scalar.AspNetCore " Version="3.6.0" />
     <PackageVersion Include="ZLogger" Version="2.6.2" />
   </ItemGroup>
   
