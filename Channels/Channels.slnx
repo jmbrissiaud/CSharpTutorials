@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Channels.csproj" />
+  <Project Path="tests/Channels.Tests.csproj" />
+</Solution>

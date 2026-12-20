@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+option csharp_namespace = "Mis.Channels.Protos";
+
+package Mis.Channels;
+
+message DiningRoomMessage {
+  string correlation_id = 1;
+
+  oneof payload {
+    NewOrder new_order = 2;
+    CancelOrder cancel_order = 3;
+  }
+}
+
+message NewOrder {
+  string order_id = 1;
+  int32 table_number = 2;
+  repeated string dishes = 3;
+}
+
+message CancelOrder {
+  string order_id = 1;
+  string reason = 2;
+}
+
+message KitchenEvent {
+  oneof payload {
+    OrderStatusUpdate order_status = 1;
+    IngredientOutOfStockAlert out_of_stock_alert = 2;
+  }
+}
+
+message OrderStatusUpdate {
+  string order_id = 1;
+  PreparationState state = 2;
+  string details = 3;
+}
+
+enum PreparationState {
+  PREPARATION_STATE_UNSPECIFIED = 0;
+  QUEUED = 1;
+  IN_PREPARATION = 2;
+  READY_AT_PASS = 3;
+  CANCELLED = 4;
+}
+
+message IngredientOutOfStockAlert {
+  string ingredient = 1;
+  repeated string affected_dishes = 2;
+}

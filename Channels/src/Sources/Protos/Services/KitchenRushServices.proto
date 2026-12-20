@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+option csharp_namespace = "Mis.Channels.Protos";
+
+package Mis.Channels;
+
+import "Messages/KitchenRushMessages.proto";
+
+
+service KitchenService {
+  // Bidirectional stream: dining room sends actions, kitchen streams back events
+  rpc ServiceStream (stream DiningRoomMessage) returns (stream KitchenEvent);
+}

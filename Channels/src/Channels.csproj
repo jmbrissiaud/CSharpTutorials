@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Server GC is often better for high-throughput benchmarks -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Grpc.AspNetCore" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Protobuf Include="Sources/Protos/Messages/*.proto" GrpcServices="None" AdditionalImportDirs="Sources/Protos" />
+    <Protobuf Include="Sources/Protos/Services/*.proto" GrpcServices="Both" AdditionalImportDirs="Sources/Protos" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../Libraries/src/Toolbox/Toolbox.csproj" />
+  </ItemGroup>
+
+</Project>
