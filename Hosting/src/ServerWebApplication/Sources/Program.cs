@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -39,6 +40,10 @@ public class Program
         {
             WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AppContext:BaseDirectory"] = AppContext.BaseDirectory
+            });
             await builder.Configuration.ResolveVariables(builder.Configuration);
             // Load additional configuration to override default settings. This allows for environment-specific configurations without re-delivering the application
             string? instanceConfigPath = builder.Configuration["InstanceConfigPath"];

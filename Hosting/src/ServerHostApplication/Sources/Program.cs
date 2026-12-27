@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -29,6 +30,10 @@ public class Program
         {
             HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
 
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AppContext:BaseDirectory"] = AppContext.BaseDirectory
+            });
             builder.Configuration.ResolveVariables(builder.Configuration).GetAwaiter().GetResult();
             // Load additional configuration to override default settings. This allows for environment-specific configurations without re-delivering the application
             string? instanceConfigPath = builder.Configuration["InstanceConfigPath"];

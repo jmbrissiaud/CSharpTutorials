@@ -23,14 +23,15 @@ public static class ConfigurationExtensions
     /// <returns>The configuration instance for fluent chaining.</returns>
     public static async Task<IConfiguration> ResolveVariables(this IConfiguration configuration, IConfiguration reference, CancellationToken cancellationToken = default)
     {
-        PatternMapper[] mappers =
-        [
-            new PatternMapper(new Regex(@"\[([^\]]+)\]"), (variable) => reference[variable]),
-        ];
-
-        await configuration.ResolveAllSecretsAsync(mappers, cancellationToken);
+        await configuration.ResolveAllSecretsAsync(CreateVariableMappers(reference), cancellationToken);
         return configuration;
     }
+
+    public static Task<string> ResolveVariableValueAsync(
+        this IConfiguration reference,
+        string value,
+        CancellationToken cancellationToken = default)
+        => MapAsync(value, CreateVariableMappers(reference), cancellationToken: cancellationToken);
 
     /// <summary>
     /// Traverses the configuration tree to automatically locate and decrypt encrypted entries 
@@ -136,4 +137,10 @@ public static class ConfigurationExtensions
         while (hasChanged);
         return current;
     }
+
+    private static PatternMapper[] CreateVariableMappers(IConfiguration reference)
+        =>
+        [
+            new PatternMapper(new Regex(@"\[([^\]]+)\]"), variable => reference[variable]),
+        ];
 }
