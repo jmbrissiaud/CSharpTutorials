@@ -20,7 +20,7 @@
     <Protobuf Include="Sources/Web/Grpc/Protos/Services/**/*.proto" GrpcServices="Both" AdditionalImportDirs="Sources/Web/Grpc/Protos" />
   </ItemGroup>
   
-    <ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../../Libraries/src/Toolbox/Toolbox.csproj" />
   </ItemGroup>
 

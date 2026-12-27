@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Net.Http.Headers;
-using Mis.Authentication.Client;
 using Mis.CommonHosting.Authentication.Client;
 using Mis.CommonHosting.Net;
 using static Mis.CommonHosting.Protos.AppService;

@@ -3,7 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 
-namespace Mis.System.Tests;
+namespace Mis.Memory.Tests;
 
 [TestFixture]
 public class DisposableTests
