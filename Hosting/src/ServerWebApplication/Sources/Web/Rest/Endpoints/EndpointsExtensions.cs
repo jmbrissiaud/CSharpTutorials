@@ -2,6 +2,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
 using System.Security.Claims;
+using System.Threading;
 using System.Threading.RateLimiting;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -20,6 +21,22 @@ using Mis.ServerWebApplication.Authentication.Server;
 using Mis.ServerWebApplication.Authorization;
 
 namespace Mis.ServerWebApplication.Web.Rest.Endpoints;
+
+public sealed class ShutdownCoordinator
+{
+    private int requested;
+
+    public void RequestShutdown(IHostApplicationLifetime lifetime)
+    {
+        if (Interlocked.Exchange(ref requested, 1) != 0)
+        {
+            return;
+        }
+
+        // ThreadPool.QueueUserWorkItem avoids allocating a non observed task
+        ThreadPool.QueueUserWorkItem(_ => lifetime.StopApplication());
+    }
+}
 
 public static class EndpointsExtensions
 {
@@ -46,6 +63,8 @@ public static class EndpointsExtensions
                     });
             });
         });
+
+        serviceCollection.AddSingleton<ShutdownCoordinator>();
 
         return serviceCollection;
     }
@@ -149,17 +168,18 @@ public static class EndpointsExtensions
         })
         .RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
-        app.MapPost("/api/admin/shutdown", (IHostApplicationLifetime hostLifetime) =>
+        app.MapPost("/api/admin/shutdown", (
+            IHostApplicationLifetime hostLifetime,
+            ShutdownCoordinator coordinator,
+            HttpContext httpContext) =>
         {
-            // Trigger a global application shutdown asynchronously so the HTTP response
-            // has time to leave for the client.
-            _ = Task.Run(async () =>
+            httpContext.Response.OnCompleted(() =>
             {
-                await Task.Delay(500); // Small delay to let the HTTP request finish
-                hostLifetime.StopApplication();
+                coordinator.RequestShutdown(hostLifetime);
+                return Task.CompletedTask;
             });
 
-            return Results.Ok(new { message = "The application is shutting down..." });
+            return Results.Accepted("/api/admin/shutdown", new { message = "The application is shutting down..." });
         })
         .RequireAuthorization("AdminOnly");
 
