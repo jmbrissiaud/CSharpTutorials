@@ -23,6 +23,7 @@ public sealed class KitchenQueue
     private readonly ConcurrentDictionary<string, ActiveTicket> activeTickets = new();
     private readonly IWorkflowStepTracker<string, PreparationState> idempotency;
     private readonly ILogger<KitchenQueue> logger;
+    private readonly object lifecycleGate = new();
 
     public KitchenQueue(ILogger<KitchenQueue> logger, IWorkflowStepTracker<string, PreparationState>? idempotency = null)
     {
@@ -44,9 +45,13 @@ public sealed class KitchenQueue
     public void RegisterClient(string clientId, ChannelWriter<KitchenEvent> writer)
         => clients[clientId] = writer;
 
-    public void UnregisterClient(string clientId)
-        => clients.TryRemove(clientId, out _);
+    public void UnregisterClient(string clientId, ChannelWriter<KitchenEvent> writer)
+    {
+        ((ICollection<KeyValuePair<string, ChannelWriter<KitchenEvent>>>)clients)
+            .Remove(new KeyValuePair<string, ChannelWriter<KitchenEvent>>(clientId, writer));
+    }
 
+    // Enque orders received from dining room clients for processing by kitchen workers.
     public async Task EnqueueOrderAsync(
         string clientId,
         string correlationId,
@@ -56,6 +61,19 @@ public sealed class KitchenQueue
         if (string.IsNullOrWhiteSpace(correlationId))
         {
             throw new RpcException(new Status(StatusCode.InvalidArgument, "Correlation ID is required."));
+        }
+
+        if (order.Dishes.Count == 0)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "An order must contain at least one dish."));
+        }
+
+        foreach (var dish in order.Dishes)
+        {
+            if (!DishCatalog.TryGetPreparationDuration(dish, out _))
+            {
+                throw new RpcException(new Status(StatusCode.InvalidArgument, $"Unknown dish '{dish}'."));
+            }
         }
 
         var idempotencyKey = string.IsNullOrWhiteSpace(order.OrderId)
@@ -78,19 +96,6 @@ public sealed class KitchenQueue
                 $"Duplicate order ignored (CorrelationId={correlationId})",
                 ct);
             return;
-        }
-
-        if (order.Dishes.Count == 0)
-        {
-            throw new RpcException(new Status(StatusCode.InvalidArgument, "An order must contain at least one dish."));
-        }
-
-        foreach (var dish in order.Dishes)
-        {
-            if (!DishCatalog.TryGetPreparationDuration(dish, out _))
-            {
-                throw new RpcException(new Status(StatusCode.InvalidArgument, $"Unknown dish '{dish}'."));
-            }
         }
 
         var ticket = new ActiveTicket(idempotencyKey, clientId, correlationId, order.TableNumber, order.Dishes.ToArray());
@@ -116,6 +121,7 @@ public sealed class KitchenQueue
                 activeTickets.TryRemove(ticket.OrderId, out _);
             }
 
+            idempotency.TryRemove(ticket.OrderId, correlationId);
             ticket.Dispose();
             throw;
         }
@@ -134,17 +140,24 @@ public sealed class KitchenQueue
         CancelOrder cancelOrder,
         CancellationToken ct)
     {
-        if (!activeTickets.TryRemove(cancelOrder.OrderId, out var ticket))
+        ActiveTicket? ticket;
+        lock (lifecycleGate)
         {
-            logger.LogInformation(
-                "CancelOrder {OrderId} ignored: not active (CorrelationId={CorrelationId}).",
-                cancelOrder.OrderId,
-                correlationId);
-            return false;
-        }
+            if (!activeTickets.TryGetValue(cancelOrder.OrderId, out ticket) ||
+                !ticket.TryCancel())
+            {
+                logger.LogInformation(
+                    "CancelOrder {OrderId} ignored: not active (CorrelationId={CorrelationId}).",
+                    cancelOrder.OrderId,
+                    correlationId);
+                return false;
+            }
 
-        ticket.Cancel();
-        idempotency.Upsert(cancelOrder.OrderId, PreparationState.Cancelled, correlationId, TerminalOrderTtl);
+            ((ICollection<KeyValuePair<string, ActiveTicket>>)activeTickets)
+                .Remove(new KeyValuePair<string, ActiveTicket>(cancelOrder.OrderId, ticket));
+
+            idempotency.Upsert(cancelOrder.OrderId, PreparationState.Cancelled, correlationId, TerminalOrderTtl);
+        }
 
         logger.LogInformation(
             "Cancelled order {OrderId} (CorrelationId={CorrelationId}).",
@@ -164,7 +177,16 @@ public sealed class KitchenQueue
     }
 
     public bool TryCompleteTicket(string orderId, out ActiveTicket? ticket)
-        => activeTickets.TryRemove(orderId, out ticket);
+    {
+        if (!activeTickets.TryGetValue(orderId, out ticket) || !ticket.TryComplete())
+        {
+            ticket = null;
+            return false;
+        }
+
+        return ((ICollection<KeyValuePair<string, ActiveTicket>>)activeTickets)
+            .Remove(new KeyValuePair<string, ActiveTicket>(orderId, ticket));
+    }
 
     public Task MarkInPreparationAsync(
         string clientId,
@@ -173,7 +195,17 @@ public sealed class KitchenQueue
         string details,
         CancellationToken ct)
     {
-        idempotency.Upsert(orderId, PreparationState.InPreparation, correlationId, ActiveOrderTtl);
+        lock (lifecycleGate)
+        {
+            if (!activeTickets.TryGetValue(orderId, out var ticket) ||
+                !ticket.TryMarkInPreparation())
+            {
+                return Task.CompletedTask;
+            }
+
+            idempotency.Upsert(orderId, PreparationState.InPreparation, correlationId, ActiveOrderTtl);
+        }
+
         return SendStatusAsync(clientId, orderId, PreparationState.InPreparation, details, ct);
     }
 
@@ -188,6 +220,7 @@ public sealed class KitchenQueue
         return SendStatusAsync(clientId, orderId, PreparationState.ReadyAtPass, details, ct);
     }
 
+    // Broadcast to all dining room clients that an ingredient is out of stock and which dishes are affected.
     public async Task PublishOutOfStockAlertAsync(
         string ingredient,
         IEnumerable<string> affectedDishes,
@@ -207,31 +240,18 @@ public sealed class KitchenQueue
             if (!writer.TryWrite(alertEvent))
             {
                 try { await writer.WriteAsync(alertEvent, ct); }
-                catch (ChannelClosedException) { clients.TryRemove(clientId, out _); }
+                catch (ChannelClosedException) { UnregisterClient(clientId, writer); }
             }
         }
     }
 
-    public Task SendStatusAsync(
+    // Publishes the current status of an order to the dining room client that placed it.
+    public async Task SendStatusAsync(
         string clientId,
         string orderId,
         PreparationState state,
         string details,
         CancellationToken ct)
-        => SendToClientAsync(
-            clientId,
-            new KitchenEvent
-            {
-                OrderStatus = new OrderStatusUpdate
-                {
-                    OrderId = orderId,
-                    State = state,
-                    Details = details
-                }
-            },
-            ct);
-
-    private async Task SendToClientAsync(string clientId, KitchenEvent kitchenEvent, CancellationToken ct)
     {
         if (!clients.TryGetValue(clientId, out var writer))
         {
@@ -240,11 +260,20 @@ public sealed class KitchenQueue
 
         try
         {
+            var kitchenEvent = new KitchenEvent
+            {
+                OrderStatus = new OrderStatusUpdate
+                {
+                    OrderId = orderId,
+                    State = state,
+                    Details = details
+                }
+            };
             await writer.WriteAsync(kitchenEvent, ct);
         }
         catch (ChannelClosedException)
         {
-            clients.TryRemove(clientId, out _);
+            UnregisterClient(clientId, writer);
         }
     }
 }

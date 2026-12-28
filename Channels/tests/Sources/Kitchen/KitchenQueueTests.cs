@@ -112,6 +112,82 @@ public sealed class KitchenQueueTests
     }
 
     [Test]
+    public async Task CancelOrderAsync_TicketAlreadyCompleted_IsIgnored()
+    {
+        const string clientId = "dining-room-1";
+        var outbound = Channel.CreateUnbounded<KitchenEvent>();
+        queue.RegisterClient(clientId, outbound.Writer);
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        await queue.EnqueueOrderAsync(
+            clientId,
+            "corr-complete",
+            new NewOrder
+            {
+                OrderId = "ORD-COMPLETE",
+                Dishes = { DishNames.Cabillaud }
+            },
+            cts.Token);
+
+        Assert.That(queue.Reader.TryRead(out var ticket), Is.True);
+
+        Assert.That(queue.TryCompleteTicket(ticket!.OrderId, out _), Is.True);
+        ticket.Dispose();
+
+        var cancelled = await queue.CancelOrderAsync(
+            clientId,
+            "corr-late-cancel",
+            new CancelOrder { OrderId = "ORD-COMPLETE", Reason = "Too late" },
+            cts.Token);
+
+        Assert.That(cancelled, Is.False);
+        Assert.That(outbound.Reader.TryRead(out var queuedEvent), Is.True);
+        Assert.That(queuedEvent!.OrderStatus.State, Is.EqualTo(PreparationState.Queued));
+        Assert.That(outbound.Reader.TryRead(out _), Is.False);
+    }
+
+    [Test]
+    public async Task MarkInPreparationAsync_AfterCancellation_PreservesCancelledState()
+    {
+        const string clientId = "dining-room-1";
+        var outbound = Channel.CreateUnbounded<KitchenEvent>();
+        queue.RegisterClient(clientId, outbound.Writer);
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        await queue.EnqueueOrderAsync(
+            clientId,
+            "corr-cancel-race",
+            new NewOrder
+            {
+                OrderId = "ORD-CANCEL-RACE",
+                Dishes = { DishNames.Cabillaud }
+            },
+            cts.Token);
+
+        Assert.That(queue.Reader.TryRead(out var ticket), Is.True);
+
+        var cancelled = await queue.CancelOrderAsync(
+            clientId,
+            "corr-cancel-race",
+            new CancelOrder { OrderId = "ORD-CANCEL-RACE", Reason = "Guest left" },
+            cts.Token);
+
+        await queue.MarkInPreparationAsync(
+            clientId,
+            ticket!.OrderId,
+            ticket.CorrelationId,
+            "Late cook update",
+            cts.Token);
+
+        Assert.That(cancelled, Is.True);
+        Assert.That(idempotencyStore.TryGet(ticket.OrderId, out var state), Is.True);
+        Assert.That(state.Step, Is.EqualTo(PreparationState.Cancelled));
+        ticket.Dispose();
+    }
+
+    [Test]
     public async Task EnqueueOrderAsync_EmptyDishList_RejectsOrder()
     {
         var ex = await Assert.ThrowsAsync<RpcException>(async () =>
@@ -139,6 +215,62 @@ public sealed class KitchenQueueTests
                 CancellationToken.None));
 
         Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.InvalidArgument));
+    }
+
+    [Test]
+    public async Task EnqueueOrderAsync_DuplicateWithUnknownDish_StillRejectsPayload()
+    {
+        const string clientId = "dining-room-1";
+        var outbound = Channel.CreateUnbounded<KitchenEvent>();
+        queue.RegisterClient(clientId, outbound.Writer);
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        await queue.EnqueueOrderAsync(
+            clientId,
+            "corr-valid",
+            new NewOrder
+            {
+                OrderId = "ORD-DUPLICATE",
+                Dishes = { DishNames.Cabillaud }
+            },
+            cts.Token);
+
+        var ex = await Assert.ThrowsAsync<RpcException>(async () =>
+            await queue.EnqueueOrderAsync(
+                clientId,
+                "corr-invalid",
+                new NewOrder
+                {
+                    OrderId = "ORD-DUPLICATE",
+                    Dishes = { "Unknown dish" }
+                },
+                cts.Token));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.InvalidArgument));
+    }
+
+    [Test]
+    public async Task EnqueueOrderAsync_ClosedQueue_RemovesIdempotencyEntry()
+    {
+        queue.Complete();
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        await Assert.ThrowsAsync<ChannelClosedException>(async () =>
+            await queue.EnqueueOrderAsync(
+                "dining-room-1",
+                "corr-closed",
+                new NewOrder
+                {
+                    OrderId = "ORD-CLOSED",
+                    Dishes = { DishNames.Cabillaud }
+                },
+                cts.Token));
+
+        Assert.That(
+            idempotencyStore.TryGet("ORD-CLOSED", out _),
+            Is.False);
     }
 
     [Test]
@@ -191,5 +323,27 @@ public sealed class KitchenQueueTests
         Assert.That(client2.Reader.TryRead(out var ev2), Is.True);
         Assert.That(ev1!.OutOfStockAlert.Ingredient, Is.EqualTo("Truffe noire"));
         Assert.That(ev2!.OutOfStockAlert.AffectedDishes, Does.Contain(DishNames.RisottoTruffe));
+    }
+
+    [Test]
+    public async Task UnregisterClient_OldWriterDoesNotRemoveReplacementWriter()
+    {
+        const string clientId = "dining-room-1";
+        var oldClient = Channel.CreateUnbounded<KitchenEvent>();
+        var replacementClient = Channel.CreateUnbounded<KitchenEvent>();
+
+        queue.RegisterClient(clientId, oldClient.Writer);
+        queue.RegisterClient(clientId, replacementClient.Writer);
+        queue.UnregisterClient(clientId, oldClient.Writer);
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await queue.PublishOutOfStockAlertAsync(
+            "Truffe noire",
+            [DishNames.RisottoTruffe],
+            cts.Token);
+
+        Assert.That(replacementClient.Reader.TryRead(out var replacementEvent), Is.True);
+        Assert.That(replacementEvent!.OutOfStockAlert.Ingredient, Is.EqualTo("Truffe noire"));
+        Assert.That(oldClient.Reader.TryRead(out _), Is.False);
     }
 }

@@ -6,8 +6,14 @@ namespace Mis.Channels.Kitchen;
 
 public sealed class ActiveTicket : IDisposable
 {
+    private const int Active = 0;
+    private const int InPreparation = 1;
+    private const int Cancelled = 2;
+    private const int Completed = 3;
+
     private readonly CancellationTokenSource cts = new();
     private int disposed;
+    private int lifecycle = Active;
 
     public ActiveTicket(
         string orderId,
@@ -32,11 +38,55 @@ public sealed class ActiveTicket : IDisposable
 
     public void Cancel()
     {
+        if (TryCancel())
+        {
+            return;
+        }
+    }
+
+    public bool TryCancel()
+    {
+        var current = Volatile.Read(ref lifecycle);
+        if (current is Cancelled or Completed ||
+            Interlocked.CompareExchange(ref lifecycle, Cancelled, current) != current)
+        {
+            return false;
+        }
+
         if (Volatile.Read(ref disposed) == 0)
         {
             try { cts.Cancel(); }
             catch (ObjectDisposedException) { }
         }
+
+        return true;
+    }
+
+    public bool TryMarkInPreparation()
+    {
+        var current = Volatile.Read(ref lifecycle);
+        if (current is not Active and not InPreparation)
+        {
+            return false;
+        }
+
+        if (current == InPreparation)
+        {
+            return true;
+        }
+
+        return Interlocked.CompareExchange(ref lifecycle, InPreparation, Active) == Active;
+    }
+
+    public bool TryComplete()
+    {
+        var current = Volatile.Read(ref lifecycle);
+        if (current is not Active and not InPreparation)
+        {
+            return false;
+        }
+
+        return Interlocked.CompareExchange(ref lifecycle, Completed, current) == current;
     }
 
     public void Dispose()

@@ -1,3 +1,4 @@
+using System;
 using System.Threading;
 
 namespace Mis.Channels.DiningRoom;
@@ -5,25 +6,43 @@ namespace Mis.Channels.DiningRoom;
 /// <summary>
 /// Coordinates simulated HTTP/2 stream disruptions for resilience testing.
 /// </summary>
-public sealed class StreamFaultController
+public sealed class StreamFaultController : IDisposable
 {
-    private CancellationTokenSource disconnectCts = new();
-    private string lastReason = "Simulated disconnect";
+    private const string DefaultDisconnectReason = "Simulated disconnect";
+    private sealed record FaultState(CancellationTokenSource Cts, string Reason);
 
-    public CancellationToken DisconnectToken => disconnectCts.Token;
-    public string LastReason => lastReason;
+    private FaultState? state = new(new CancellationTokenSource(), DefaultDisconnectReason);
 
-    public void Disconnect(string reason = "Simulated disconnect")
+    public CancellationToken DisconnectToken =>
+        (Volatile.Read(ref state) ?? throw new ObjectDisposedException(nameof(StreamFaultController))).Cts.Token;
+
+    public string LastReason =>
+        (Volatile.Read(ref state) ?? throw new ObjectDisposedException(nameof(StreamFaultController))).Reason;
+
+    public void Disconnect(string reason = DefaultDisconnectReason)
     {
-        lastReason = reason;
-        var current = Interlocked.Exchange(ref disconnectCts, new CancellationTokenSource());
-        try
+        var next = new FaultState(new CancellationTokenSource(), reason);
+        var previous = Interlocked.Exchange(ref state, next);
+
+        if (previous is null)
         {
-            current.Cancel();
+            next.Cts.Dispose();
+            return;
         }
-        finally
+
+        previous.Cts.Cancel();
+        previous.Cts.Dispose();
+    }
+
+    public void Dispose()
+    {
+        var current = Interlocked.Exchange(ref state, null);
+        if (current is null)
         {
-            current.Dispose();
+            return;
         }
+
+        current.Cts.Cancel();
+        current.Cts.Dispose();
     }
 }

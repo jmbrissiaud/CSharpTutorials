@@ -172,7 +172,7 @@ public class Program
             ct);
     }
 
-    // Very basic way of consumming a channel without blocking the main thread. See KitchenQueue usage for a more robust pattern.
+    // Very basic way of consuming a channel without blocking the main thread. See KitchenQueue usage for a more robust pattern.
     private static async Task ConsumeChannelAsync<T>(
         ChannelReader<T> reader,
         Action<T> consume,
@@ -247,7 +247,7 @@ public class Program
         await dining.SubmitOrderAsync(CreateOrder("ORD-006", 6, DishNames.SaumonGrille), ct);
 
         var ackDeadline = Stopwatch.StartNew();
-        while (dining.PendingAckCount > 0 && ackDeadline.Elapsed < TimeSpan.FromSeconds(3))
+        while (!dining.IsPendingAck("ORD-006") && ackDeadline.Elapsed < TimeSpan.FromSeconds(3))
         {
             await Task.Delay(50, ct);
         }
@@ -284,6 +284,7 @@ public class Program
         var p95 = delaysMs[(int)(burstCount * 0.95)];
         var max = delaysMs[^1];
 
+        var metrics = dining.GetMetrics();
         logger.LogInformation(
             "[BACKPRESSURE] {BurstCount} orders in {ElapsedMs} ms (delays > 5 ms : {SlowCount}, p50={P50:F1} ms, p95={P95:F1} ms, max={Max:F1} ms, serviceEvents={ServiceEvents}, serviceTotalMs={ServiceTotalMs:F1}).",
             burstCount,
@@ -292,8 +293,8 @@ public class Program
             p50,
             p95,
             max,
-            dining.BackpressureEvents,
-            dining.BackpressureTotalMs);
+            metrics.BackpressureEvents,
+            metrics.BackpressureTotalMs);
 
         // Wait for in-flight orders to drain before closing the outbound stream.
         // Two cooks share the burst; account for each menu tasting preparation duration.
@@ -303,7 +304,7 @@ public class Program
             burstDishDuration.Ticks);
         var drainLimit = estimatedDrainDuration + TimeSpan.FromSeconds(5);
         var drainDeadline = Stopwatch.StartNew();
-        while (dining.InFlightOrders > 0 && drainDeadline.Elapsed < drainLimit)
+        while (dining.GetMetrics().InFlightOrdersCount > 0 && drainDeadline.Elapsed < drainLimit)
         {
             await Task.Delay(250, ct);
         }
@@ -311,15 +312,16 @@ public class Program
         await dining.CompleteOutgoingAsync();
 
         var closeDeadline = Stopwatch.StartNew();
-        while (dining.PendingAckCount > 0 && closeDeadline.Elapsed < TimeSpan.FromSeconds(5))
+        while (dining.GetMetrics().PendingAckCount > 0 && closeDeadline.Elapsed < TimeSpan.FromSeconds(5))
         {
             await Task.Delay(100, ct);
         }
 
+        metrics = dining.GetMetrics();
         logger.LogInformation(
             "[DEMO] Examples completed (inFlight={InFlight}, pendingAck={PendingAck}). Stopping the host...",
-            dining.InFlightOrders,
-            dining.PendingAckCount);
+            metrics.InFlightOrdersCount,
+            metrics.PendingAckCount);
     }
 
     private static NewOrder CreateOrder(string orderId, int tableNumber, string dish)

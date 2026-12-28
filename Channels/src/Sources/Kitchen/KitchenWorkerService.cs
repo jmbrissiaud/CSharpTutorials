@@ -14,8 +14,8 @@ public sealed class KitchenWorkerService : BackgroundService
 {
     public const int CookCount = 2;
 
-    private readonly KitchenQueue queue;
     private readonly ILogger<KitchenWorkerService> logger;
+    private readonly KitchenQueue queue;
 
     public KitchenWorkerService(KitchenQueue queue, ILogger<KitchenWorkerService> logger)
     {
@@ -25,6 +25,7 @@ public sealed class KitchenWorkerService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // Concurrent read on channel. Cooks will fight for tickets, but the channel will ensure that each ticket is only processed once.
         var workers = Enumerable.Range(1, CookCount)
             .Select(id => RunCookWorkerAsync(id, stoppingToken))
             .ToArray();
@@ -59,6 +60,7 @@ public sealed class KitchenWorkerService : BackgroundService
                         continue;
                     }
 
+                    // Ack for ticket reception
                     await queue.MarkInPreparationAsync(
                         ticket.ClientId,
                         ticket.OrderId,
@@ -66,15 +68,18 @@ public sealed class KitchenWorkerService : BackgroundService
                         $"Cook #{cookId} started ({string.Join(", ", ticket.Dishes)})",
                         stoppingToken);
 
+                    // Cook dishes (simulate preparation time)
                     var preparationDuration = TimeSpan.FromTicks(
                         ticket.Dishes.Sum(dish => DishCatalog.GetPreparationDuration(dish).Ticks));
                     await Task.Delay(preparationDuration, combinedCt);
 
+                    // If ticket already completed, we don't want to send a ReadyAtPass event to the client.
                     if (!queue.TryCompleteTicket(ticket.OrderId, out _))
                     {
                         continue;
                     }
 
+                    // Send ticket to dining room for pickup at pass
                     await queue.MarkReadyAtPassAsync(
                         ticket.ClientId,
                         ticket.OrderId,

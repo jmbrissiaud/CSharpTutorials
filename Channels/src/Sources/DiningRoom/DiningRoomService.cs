@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Grpc.Core;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Mis.Net;
 using Mis.Channels.Protos;
 
 namespace Mis.Channels.DiningRoom;
@@ -20,14 +21,22 @@ public sealed class DiningRoomService : BackgroundService
 {
     private const string ClientId = "dining-room-1";
     private const int MaxTerminalOrders = 10_000;
-    private static readonly TimeSpan InitialBackoff = TimeSpan.FromMilliseconds(500);
-    private static readonly TimeSpan MaxBackoff = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan PendingEntryMaxAge = TimeSpan.FromMinutes(10);
 
-    private readonly KitchenService.KitchenServiceClient client;
-    private readonly StreamFaultController faultController;
     private readonly ILogger<DiningRoomService> logger;
 
+    #region Grpc client related members
+    private readonly KitchenService.KitchenServiceClient client;
+    // Used to simulate stream disruptions for testing resilience and reconnect logic.
+    private readonly StreamFaultController faultController;
+    private readonly BackoffCalculator backoffCalculator = new(
+        initialDelay: TimeSpan.FromMilliseconds(500),
+        maxDelay: TimeSpan.FromSeconds(10),
+        multiplier: 2);
+    #endregion
+
+    #region Channels used in dining room
+    // Writes to this channel received orders from upstream producers (e.g., UI or API) to be sent to the kitchen.
     private readonly Channel<DiningRoomCommand> outgoing =
         Channel.CreateBounded<DiningRoomCommand>(new BoundedChannelOptions(20)
         {
@@ -36,24 +45,43 @@ public sealed class DiningRoomService : BackgroundService
             SingleWriter = false
         });
 
+    // Writes to this channel receive order status updates received from the kitchen to downstream consumers (e.g., UI or API).
     private readonly Channel<OrderStatusUpdate> statusUpdates =
         Channel.CreateUnbounded<OrderStatusUpdate>();
 
+    // Writes to this channel receive ingredient out-of-stock alerts received from the kitchen to downstream consumers (e.g., UI or API).
     private readonly Channel<IngredientOutOfStockAlert> alerts =
         Channel.CreateUnbounded<IngredientOutOfStockAlert>();
+    #endregion
 
+    #region Tracking order status
     // Tracks unacknowledged orders for at-least-once replay on reconnect (not strict exactly-once).
     private readonly ConcurrentDictionary<string, PendingOrderEntry> pendingAck = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte> inFlightOrders = new(StringComparer.Ordinal);
+    // Used to compute order full processing time (from SubmitOrderAsync to ReadyAtPass/Cancelled) for backpressure monitoring.
     private readonly ConcurrentDictionary<string, long> submittedTimestamps = new(StringComparer.Ordinal);
 
     // Tracks orders that already reached a terminal state (ReadyAtPass / Cancelled)
     // to prevent late SendLoopAsync writes or reconnect replays from re-arming pendingAck.
+    // Size capped to MaxTerminalOrders to avoid unbounded memory growth.
     private readonly ConcurrentDictionary<string, DateTimeOffset> terminalOrders = new(StringComparer.Ordinal);
+    // Queue to manage the order of terminal orders for eviction when the size exceeds MaxTerminalOrders.
     private readonly ConcurrentQueue<string> terminalOrderQueue = new();
+    #endregion
+
+    #region Metrics tracking
+    public class Metrics
+    {
+        public long BackpressureEvents { get; set; }
+        public double BackpressureTotalMs { get; set; }
+        public int InFlightOrdersCount { get; set; }
+        public int PendingAckCount { get; set; }
+    }
 
     private long backpressureEvents;
     private long backpressureTotalTicks;
+    #endregion
+
     private volatile bool shuttingDown;
 
     public DiningRoomService(
@@ -66,21 +94,12 @@ public sealed class DiningRoomService : BackgroundService
         this.logger = logger;
     }
 
+    #region Public API for external consumers
     public ChannelReader<OrderStatusUpdate> StatusUpdates => statusUpdates.Reader;
     public ChannelReader<IngredientOutOfStockAlert> Alerts => alerts.Reader;
-    public int InFlightOrders => inFlightOrders.Count;
-    public int PendingAckCount => pendingAck.Count;
-    public long BackpressureEvents => Volatile.Read(ref backpressureEvents);
 
-    public double BackpressureTotalMs
-    {
-        get
-        {
-            var ticks = Volatile.Read(ref backpressureTotalTicks);
-            return ticks * 1000.0 / Stopwatch.Frequency;
-        }
-    }
-
+    // Entry point to inject new orders into the outgoing stream.
+    // This method will block if the outgoing channel is full, providing backpressure to upstream producers.
     public async ValueTask SubmitOrderAsync(NewOrder order, CancellationToken ct = default)
     {
         var startTs = Stopwatch.GetTimestamp();
@@ -122,6 +141,9 @@ public sealed class DiningRoomService : BackgroundService
     public ValueTask CancelOrderAsync(CancelOrder cancel, CancellationToken ct = default)
         => outgoing.Writer.WriteAsync(DiningRoomCommand.FromCancel(cancel), ct);
 
+    // Closes the restaurant service gracefully, signaling no more orders will be sent to the kitchen and allowing the background service to complete.
+    // Gracefully complete the outgoing channel to signal no more orders will be sent.
+    // This allows the background service to finish processing any remaining orders and exit cleanly.
     public ValueTask CompleteOutgoingAsync()
     {
         shuttingDown = true;
@@ -129,6 +151,7 @@ public sealed class DiningRoomService : BackgroundService
         return ValueTask.CompletedTask;
     }
 
+    // Kitchen confirmed the reception of the order and will process it.
     public void AcknowledgeOrder(string orderId)
     {
         RecordTerminalOrder(orderId);
@@ -137,12 +160,29 @@ public sealed class DiningRoomService : BackgroundService
         submittedTimestamps.TryRemove(orderId, out _);
     }
 
+    public Metrics GetMetrics()
+    {
+        return new Metrics
+        {
+            BackpressureEvents = Volatile.Read(ref backpressureEvents),
+            BackpressureTotalMs = Volatile.Read(ref backpressureTotalTicks) * 1000.0 / Stopwatch.Frequency,
+            InFlightOrdersCount = inFlightOrders.Count,
+            PendingAckCount = pendingAck.Count
+        };
+    }
+
+    public bool IsPendingAck(string orderId)
+        => pendingAck.ContainsKey(orderId);
+    #endregion
+
+    #region BackgroundService implementation
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var attempt = 0;
 
         try
         {
+            // Main loop to maintain the gRPC stream session, handling reconnects and backoff.
             while (!stoppingToken.IsCancellationRequested && !shuttingDown)
             {
                 try
@@ -171,7 +211,7 @@ public sealed class DiningRoomService : BackgroundService
                                                 faultController.DisconnectToken.IsCancellationRequested)))
                 {
                     attempt++;
-                    var delay = ComputeBackoff(attempt);
+                    var delay = backoffCalculator.GetDelay(attempt);
                     logger.LogWarning(
                         ex,
                         "gRPC stream lost ({StatusCode}). Reconnecting in {DelayMs} ms (attempt {Attempt}).",
@@ -192,13 +232,14 @@ public sealed class DiningRoomService : BackgroundService
 
     private void RecordTerminalOrder(string orderId)
     {
-        if (terminalOrders.TryAdd(orderId, DateTimeOffset.UtcNow))
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        if (terminalOrders.TryAdd(orderId, now))
         {
             terminalOrderQueue.Enqueue(orderId);
         }
         else
         {
-            terminalOrders[orderId] = DateTimeOffset.UtcNow;
+            terminalOrders[orderId] = now;
         }
 
         while (terminalOrders.Count > MaxTerminalOrders && terminalOrderQueue.TryDequeue(out var oldestId))
@@ -239,6 +280,7 @@ public sealed class DiningRoomService : BackgroundService
 
         using var call = client.ServiceStream(headers, cancellationToken: sessionCts.Token);
 
+        // On reconnect, replay any pending orders that were not acknowledged by the kitchen.
         var replayed = 0;
         foreach (var entry in pendingAck.Values)
         {
@@ -269,7 +311,9 @@ public sealed class DiningRoomService : BackgroundService
             logger.LogInformation("Replayed {Count} pending order(s) after reconnect.", replayed);
         }
 
+        // Send to the kitchen
         var sendTask = SendLoopAsync(call.RequestStream, sessionCts.Token);
+        // Receive from the kitchen
         var receiveTask = ReceiveLoopAsync(call.ResponseStream, sessionCts.Token);
 
         var completed = await Task.WhenAny(sendTask, receiveTask);
@@ -390,7 +434,9 @@ public sealed class DiningRoomService : BackgroundService
         {
         }
     }
+    #endregion
 
+    // From functional object model to gRPC technicalmessage
     private static DiningRoomMessage ToMessage(DiningRoomCommand cmd)
     {
         var correlationId = Guid.NewGuid().ToString("N");
@@ -405,15 +451,6 @@ public sealed class DiningRoomService : BackgroundService
         StatusCode.DeadlineExceeded or
         StatusCode.Internal or
         StatusCode.ResourceExhausted;
-
-    private static TimeSpan ComputeBackoff(int attempt)
-    {
-        var factor = Math.Pow(2, Math.Min(attempt - 1, 5));
-        var baseDelay = TimeSpan.FromMilliseconds(InitialBackoff.TotalMilliseconds * factor);
-        var capped = baseDelay > MaxBackoff ? MaxBackoff : baseDelay;
-        var jitter = TimeSpan.FromMilliseconds(Random.Shared.Next(0, 250));
-        return capped + jitter;
-    }
 
     private sealed record DiningRoomCommand(NewOrder? NewOrder, CancelOrder? CancelOrder)
     {

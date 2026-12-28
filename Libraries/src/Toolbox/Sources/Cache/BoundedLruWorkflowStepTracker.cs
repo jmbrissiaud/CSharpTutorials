@@ -16,6 +16,7 @@ public interface IWorkflowStepTracker<TKey, TStep>
     where TKey : notnull
 {
     bool TryGet(TKey key, out WorkflowStepSnapshot<TKey, TStep> record);
+    bool TryRemove(TKey key, string correlationId);
     void Upsert(TKey key, TStep state, string correlationId, TimeSpan ttl);
     int EvictExpired();
 }
@@ -80,6 +81,24 @@ public sealed class BoundedLruWorkflowStepTracker<TKey, TStep> : IWorkflowStepTr
             }
 
             record = node.Value.Record;
+            return true;
+        }
+    }
+
+    public bool TryRemove(TKey key, string correlationId)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(correlationId);
+
+        lock (gate)
+        {
+            if (!index.TryGetValue(key, out var node) ||
+                !string.Equals(node.Value.Record.LastCorrelationId, correlationId, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            RemoveNodeLocked(node);
             return true;
         }
     }

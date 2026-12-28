@@ -35,11 +35,13 @@ public sealed class KitchenGrpcService : KitchenService.KitchenServiceBase
             SingleWriter = false
         });
 
+        // Register dining room incoming client
         queue.RegisterClient(clientId, outbound.Writer);
 
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
         var ct = linkedCts.Token;
 
+        // Send to dining room kitchen published events
         var writerTask = Task.Run(async () =>
         {
             try
@@ -59,6 +61,7 @@ public sealed class KitchenGrpcService : KitchenService.KitchenServiceBase
 
         try
         {
+            // Receive all orders from dining room and enqueue them for processing by kitchen workers
             await foreach (var message in requestStream.ReadAllAsync(ct))
             {
                 switch (message.PayloadCase)
@@ -99,7 +102,7 @@ public sealed class KitchenGrpcService : KitchenService.KitchenServiceBase
         }
         finally
         {
-            queue.UnregisterClient(clientId);
+            queue.UnregisterClient(clientId, outbound.Writer);
             outbound.Writer.TryComplete();
             await linkedCts.CancelAsync();
 

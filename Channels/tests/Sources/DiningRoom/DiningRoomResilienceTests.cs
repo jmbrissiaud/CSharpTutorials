@@ -44,7 +44,9 @@ public sealed class DiningRoomResilienceTests
         await service.SubmitOrderAsync(ackedOrder); // Duplicate must not skew InFlightOrders
         await service.SubmitOrderAsync(pendingOrder);
 
-        Assert.That(service.InFlightOrders, Is.EqualTo(2));
+        var metrics = service.GetMetrics();
+
+        Assert.That(metrics.InFlightOrdersCount, Is.EqualTo(2));
 
         // Simulate terminal ReadyAtPass acknowledgment on ORD-ACK before reconnect
         service.AcknowledgeOrder("ORD-ACK");
@@ -54,11 +56,15 @@ public sealed class DiningRoomResilienceTests
         faultController.Disconnect("Simulated reset after ORD-ACK");
 
         Assert.That(previousToken.IsCancellationRequested, Is.True);
-        Assert.That(service.InFlightOrders, Is.EqualTo(1));
+
+        metrics = service.GetMetrics();
+        Assert.That(metrics.InFlightOrdersCount, Is.EqualTo(1));
 
         // Complete outbound stream cleanly without starting a live network call
         await service.CompleteOutgoingAsync();
-        Assert.That(service.PendingAckCount, Is.EqualTo(0));
+
+        metrics = service.GetMetrics();
+        Assert.That(metrics.PendingAckCount, Is.EqualTo(0));
     }
 
     [Test]
@@ -93,7 +99,7 @@ public sealed class DiningRoomResilienceTests
             Details = "Ready at pass"
         });
 
-        await WaitUntilAsync(() => service.PendingAckCount == 1, serviceCts.Token);
+        await WaitUntilAsync(() => service.GetMetrics().PendingAckCount == 1, serviceCts.Token);
 
         faultController.Disconnect("Simulated HTTP/2 reset");
 
@@ -132,7 +138,11 @@ public sealed class DiningRoomResilienceTests
             Details = "Cancelled"
         });
 
-        await WaitUntilAsync(() => service.PendingAckCount == 0 && service.InFlightOrders == 0, serviceCts.Token);
+        await WaitUntilAsync(() =>
+        {
+            var metrics = service.GetMetrics();
+            return metrics.PendingAckCount == 0 && metrics.InFlightOrdersCount == 0;
+        }, serviceCts.Token);
         await service.CompleteOutgoingAsync();
         await serviceCts.CancelAsync();
         await runTask;
@@ -157,7 +167,7 @@ public sealed class DiningRoomResilienceTests
         await service.SubmitOrderAsync(CreateOrder("ORD-005", 5, DishNames.EntreCote), serviceCts.Token);
         await service.SubmitOrderAsync(CreateOrder("ORD-005", 5, DishNames.EntreCote), serviceCts.Token);
 
-        Assert.That(service.InFlightOrders, Is.EqualTo(1));
+        Assert.That(service.GetMetrics().InFlightOrdersCount, Is.EqualTo(1));
 
         var first = await session.ReadOutgoingAsync(serviceCts.Token);
         var second = await session.ReadOutgoingAsync(serviceCts.Token);
@@ -171,7 +181,11 @@ public sealed class DiningRoomResilienceTests
             Details = "Done"
         });
 
-        await WaitUntilAsync(() => service.InFlightOrders == 0 && service.PendingAckCount == 0, serviceCts.Token);
+        await WaitUntilAsync(() =>
+        {
+            var metrics = service.GetMetrics();
+            return metrics.InFlightOrdersCount == 0 && metrics.PendingAckCount == 0;
+        }, serviceCts.Token);
         await service.CompleteOutgoingAsync();
         await serviceCts.CancelAsync();
         await runTask;
@@ -244,12 +258,17 @@ public sealed class DiningRoomResilienceTests
         await consumerCts.CancelAsync();
         await consumerTask;
 
-        await WaitUntilAsync(() => service.InFlightOrders == 0 && service.PendingAckCount == 0, serviceCts.Token);
+        await WaitUntilAsync(() =>
+        {
+            var metrics = service.GetMetrics();
+            return metrics.InFlightOrdersCount == 0 && metrics.PendingAckCount == 0;
+        }, serviceCts.Token);
 
-        Assert.That(service.InFlightOrders, Is.EqualTo(0));
-        Assert.That(service.PendingAckCount, Is.EqualTo(0));
-        Assert.That(service.BackpressureEvents, Is.GreaterThanOrEqualTo(0));
-        Assert.That(service.BackpressureTotalMs, Is.GreaterThanOrEqualTo(0));
+        var metrics = service.GetMetrics();
+        Assert.That(metrics.InFlightOrdersCount, Is.EqualTo(0));
+        Assert.That(metrics.PendingAckCount, Is.EqualTo(0));
+        Assert.That(metrics.BackpressureEvents, Is.GreaterThanOrEqualTo(0));
+        Assert.That(metrics.BackpressureTotalMs, Is.GreaterThanOrEqualTo(0));
 
         await service.CompleteOutgoingAsync();
         await serviceCts.CancelAsync();
