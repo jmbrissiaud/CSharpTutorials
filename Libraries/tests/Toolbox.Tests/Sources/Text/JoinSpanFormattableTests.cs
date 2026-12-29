@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using NSubstitute;
 using NUnit.Framework;
 
@@ -358,6 +359,91 @@ public class CharJoinTests
             Assert.That(okObjects, Is.False);
             Assert.That(w4, Is.EqualTo(0));
         });
+    }
+
+    [Test]
+    public void ToString_Enumerable_SinglePassSequenceExceedingInitialPool_MaterializesOnceAndResizes()
+    {
+        var items = SinglePassFormattableSequence(count: 20, prefix: "item-longue-");
+        var formatter = CharJoin.Join(items, " | ");
+
+        string result = formatter.ToString();
+
+        Assert.That(result, Does.StartWith("item-longue-0 | item-longue-1"));
+        Assert.That(result.Length, Is.GreaterThan(128));
+    }
+
+    [Test]
+    public void ToString_ObjectJoinFormatter_ExceedingPoolSize_FormatsCompleteOutput()
+    {
+        object?[] items = Enumerable.Range(0, 30)
+            .Select(i => (object?)$"valeur-{i:D2}-padding")
+            .ToArray();
+
+        string result = CharJoin.JoinObjects(items, ";").ToString();
+
+        Assert.That(result, Does.Contain("valeur-00-padding;valeur-01-padding"));
+        Assert.That(result, Does.EndWith("valeur-29-padding"));
+    }
+
+    [Test]
+    public void Join_NullSeparator_TreatsAsEmptyString()
+    {
+        int[] numbers = [1, 2, 3];
+        var formatter = CharJoin.Join(numbers, separator: null!);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(FormatToString(formatter), Is.EqualTo("123"));
+            Assert.That(formatter.ToString(), Is.EqualTo("123"));
+        });
+    }
+
+    [Test]
+    public void Join_Enumerable_WithLeadingMiddleAndTrailingNulls_FormatsExpectedSeparators()
+    {
+        IEnumerable<RecordingSpanFormattable?> items =
+        [
+            null,
+            new("A", shouldSucceed: true),
+            null,
+            new("B", shouldSucceed: true),
+            null
+        ];
+
+        var formatter = CharJoin.Join(items, "-");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(FormatToString(formatter), Is.EqualTo("-A--B-"));
+            Assert.That(formatter.ToString(), Is.EqualTo("-A--B-"));
+        });
+    }
+
+    [Test]
+    public void TryFormat_ObjectJoinFormatter_WhenSpanFormattableFails_DoesNotFallbackToToString()
+    {
+        var failing = new RecordingSpanFormattable("FALLBACK", shouldSucceed: false);
+        Span<char> buffer = stackalloc char[64];
+
+        bool ok = CharJoin.JoinObjects([failing], ", ").TryFormat(buffer, out int written, default, null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ok, Is.False);
+            Assert.That(written, Is.EqualTo(0));
+        });
+    }
+
+    private static IEnumerable<RecordingSpanFormattable?> SinglePassFormattableSequence(int count, string prefix)
+    {
+        bool consumed = false;
+        if (consumed)
+            throw new InvalidOperationException("La séquence ne doit être énumérée qu'une seule fois.");
+
+        consumed = true;
+        for (int i = 0; i < count; i++)
+            yield return new RecordingSpanFormattable($"{prefix}{i}", shouldSucceed: true);
     }
 
     private sealed class RecordingSpanFormattable(string output, bool shouldSucceed) : ISpanFormattable

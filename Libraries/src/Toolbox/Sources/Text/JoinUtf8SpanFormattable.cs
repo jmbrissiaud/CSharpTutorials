@@ -2,6 +2,7 @@ using System;
 using System.Buffers;
 using System.Buffers.Text;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -80,6 +81,25 @@ internal static class Utf8JoinFormatHelper
         where T : IUtf8SpanFormattable
     {
         bytesWritten = 0;
+        if (!item.TryFormat(destination.Slice(totalWritten), out int written, context.Format, context.Provider))
+            return false;
+
+        totalWritten += written;
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool TryWriteNullableFormattableElement(
+        IUtf8SpanFormattable? item,
+        Span<byte> destination,
+        FormatContext context,
+        ref int totalWritten,
+        out int bytesWritten)
+    {
+        bytesWritten = 0;
+        if (item is null)
+            return true;
+
         if (!item.TryFormat(destination.Slice(totalWritten), out int written, context.Format, context.Provider))
             return false;
 
@@ -195,6 +215,14 @@ internal static class Utf8JoinFormatHelper
 
 internal static class Utf8JoinPoolHelper
 {
+    private const int MaxInitialBufferSize = 4096;
+
+    internal static int EstimateInitialBufferSize(int itemCount, int separatorLength)
+    {
+        long estimatedLength = (long)itemCount * 8 + (long)separatorLength * Math.Max(0, itemCount - 1);
+        return (int)Math.Min(MaxInitialBufferSize, estimatedLength);
+    }
+
     internal static string DecodeFromPool<TState>(
         int estimatedLength,
         TState state,
@@ -252,36 +280,32 @@ public readonly struct Utf8JoinFormatter<T> : IUtf8SpanFormattable
             utf8Destination,
             out bytesWritten,
             new Utf8JoinFormatHelper.FormatContext(format, provider),
-            static (item, dest, ref total, ctx, out written) =>
-            {
-                if (item is null)
-                {
-                    written = 0;
-                    return true;
-                }
-
-                if (!item.TryFormat(dest.Slice(total), out int itemWritten, ctx.Format, ctx.Provider))
-                {
-                    written = 0;
-                    return false;
-                }
-
-                total += itemWritten;
-                written = 0;
-                return true;
-            });
+            static (item, dest, ref total, ctx, out written)
+                => Utf8JoinFormatHelper.TryWriteNullableFormattableElement(item, dest, ctx, ref total, out written));
 
     public override string ToString() => ToString(null, null);
 
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        var state = (Formatter: this, Format: format, Provider: formatProvider);
+        T?[] materialized = items.ToArray();
+        if (materialized.Length == 0)
+            return string.Empty;
+
+        int estimatedLength = Utf8JoinPoolHelper.EstimateInitialBufferSize(materialized.Length, separatorBytes.Length);
+        var state = (Items: materialized, Separator: separatorBytes, Format: format, Provider: formatProvider);
         return Utf8JoinPoolHelper.DecodeFromPool(
-            64,
+            estimatedLength,
             state,
             static (s, buf, size) =>
             {
-                bool ok = s.Formatter.TryFormat(buf.AsSpan(0, size), out int written, s.Format.AsSpan(), s.Provider);
+                bool ok = Utf8JoinFormatHelper.TryWriteSpan(
+                    s.Items.AsSpan(),
+                    s.Separator,
+                    buf.AsSpan(0, size),
+                    out int written,
+                    new Utf8JoinFormatHelper.FormatContext(s.Format.AsSpan(), s.Provider),
+                    static (item, dest, ref total, ctx, out itemWritten)
+                        => Utf8JoinFormatHelper.TryWriteNullableFormattableElement(item, dest, ctx, ref total, out itemWritten));
                 return (ok, written);
             });
     }
@@ -318,7 +342,7 @@ public readonly ref struct Utf8SpanJoinFormatter<T>
         if (items.IsEmpty)
             return string.Empty;
 
-        int estimated = items.Length * 8 + sep.Length * Math.Max(0, items.Length - 1);
+        int estimated = Utf8JoinPoolHelper.EstimateInitialBufferSize(items.Length, sep.Length);
         byte[] rented = ArrayPool<byte>.Shared.Rent(Math.Max(64, estimated));
         try
         {
@@ -384,7 +408,7 @@ public readonly struct Utf8ArrayJoinFormatter<T> : IUtf8SpanFormattable
         if (items is null || items.Length == 0)
             return string.Empty;
 
-        int estimated = items.Length * 8 + sep.Length * Math.Max(0, items.Length - 1);
+        int estimated = Utf8JoinPoolHelper.EstimateInitialBufferSize(items.Length, sep.Length);
         var state = (Formatter: this, Format: format, Provider: formatProvider);
 
         return Utf8JoinPoolHelper.DecodeFromPool(
@@ -429,13 +453,25 @@ public readonly struct Utf8ObjectJoinFormatter : IUtf8SpanFormattable
 
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        var state = (Formatter: this, Format: format, Provider: formatProvider);
+        object?[] materialized = items.ToArray();
+        if (materialized.Length == 0)
+            return string.Empty;
+
+        int estimatedLength = Utf8JoinPoolHelper.EstimateInitialBufferSize(materialized.Length, sepBytes.Length);
+        var state = (Items: materialized, Separator: sepBytes, Format: format, Provider: formatProvider);
         return Utf8JoinPoolHelper.DecodeFromPool(
-            64,
+            estimatedLength,
             state,
             static (s, buf, size) =>
             {
-                bool ok = s.Formatter.TryFormat(buf.AsSpan(0, size), out int written, s.Format.AsSpan(), s.Provider);
+                bool ok = Utf8JoinFormatHelper.TryWriteSpan(
+                    s.Items.AsSpan(),
+                    s.Separator,
+                    buf.AsSpan(0, size),
+                    out int written,
+                    new Utf8JoinFormatHelper.FormatContext(s.Format.AsSpan(), s.Provider),
+                    static (item, dest, ref total, ctx, out itemWritten)
+                        => Utf8JoinFormatHelper.TryWriteObjectElement(item, dest, ctx, ref total, out itemWritten));
                 return (ok, written);
             });
     }
@@ -478,7 +514,7 @@ public readonly struct Utf8ListJoinFormatter<T> : IUtf8SpanFormattable
     {
         var state = (Formatter: this, Format: format, Provider: formatProvider);
         return Utf8JoinPoolHelper.DecodeFromPool(
-            items is null ? 64 : items.Count * 8,
+            Utf8JoinPoolHelper.EstimateInitialBufferSize(items?.Count ?? 0, sepBytes.Length),
             state,
             static (s, buf, size) =>
             {

@@ -39,6 +39,8 @@ public class LoggingJoinBenchmarks
     private int[] batchIds = null!;
     private int[] metrics = null!;
     private OrderCode[] orders = null!;
+    private CharArrayJoinFormatter<int> batchIdsJoin;
+    private Utf8ArrayJoinFormatter<int> metricsJoin;
 
     [GlobalSetup]
     public void Setup()
@@ -48,6 +50,8 @@ public class LoggingJoinBenchmarks
         batchIds = [101, 102, 103, 104, 105, 106, 107, 108];
         metrics = [12, 34, 56, 78, 90];
         orders = [new OrderCode(10), new OrderCode(25), new OrderCode(42)];
+        batchIdsJoin = CharJoin.Join(batchIds, CommaSeparator);
+        metricsJoin = Utf8Join.Join(metrics, PipeSeparator);
 
         string tempDir = Path.Combine(Path.GetTempPath(), "Mis.ZLoggerBenchmarks");
         Directory.CreateDirectory(tempDir);
@@ -140,54 +144,6 @@ public class LoggingJoinBenchmarks
 
         public void Dispose() { }
 
-        private sealed class RealisticStreamMelLoggerOld(string category, Stream stream) : ILogger
-        {
-            [ThreadStatic]
-            private static byte[]? _utf8Buffer;
-
-            private readonly byte[] _categoryPrefixUtf8 = Encoding.UTF8.GetBytes($"] {category}: ");
-
-            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-            public bool IsEnabled(LogLevel logLevel) => true;
-
-            public void Log<TState>(
-                LogLevel logLevel,
-                EventId eventId,
-                TState state,
-                Exception? exception,
-                Func<TState, Exception?, string> formatter)
-            {
-                string formattedMessage = formatter(state, exception);
-
-                // ISO 8601 round-trip ("O" = 33 characters ASCII max)
-                Span<char> timestampChars = stackalloc char[33];
-                DateTimeOffset.UtcNow.TryFormat(timestampChars, out int tsLen, "O", CultureInfo.InvariantCulture);
-
-                string levelName = logLevel.ToString();
-                int maxMsgBytes = Encoding.UTF8.GetMaxByteCount(formattedMessage.Length);
-                int requiredBytes = tsLen + 1 + Encoding.UTF8.GetMaxByteCount(levelName.Length) + _categoryPrefixUtf8.Length + maxMsgBytes + 1;
-
-                byte[] buffer = _utf8Buffer ??= new byte[2048];
-                if (buffer.Length < requiredBytes)
-                {
-                    buffer = _utf8Buffer = new byte[Math.Max(requiredBytes, buffer.Length * 2)];
-                }
-
-                Span<byte> span = buffer;
-                int pos = 0;
-
-                pos += Encoding.UTF8.GetBytes(timestampChars[..tsLen], span[pos..]);
-                span[pos++] = (byte)'[';
-                pos += Encoding.UTF8.GetBytes(levelName.AsSpan(), span[pos..]);
-                _categoryPrefixUtf8.CopyTo(span[pos..]);
-                pos += _categoryPrefixUtf8.Length;
-                pos += Encoding.UTF8.GetBytes(formattedMessage.AsSpan(), span[pos..]);
-                span[pos++] = (byte)'\n';
-
-                stream.Write(span[..pos]);
-            }
-        }
         private sealed class RealisticStreamMelLogger(string category, Stream stream) : ILogger
         {
             private static readonly byte[][] LevelUtf8Cache =
@@ -260,10 +216,10 @@ public class LoggingJoinBenchmarks
     // --- Isolated : helpers only (without logger) ---
 
     [Benchmark(Description = "Helper only: CharJoin(int[])")]
-    public object Helper_CharJoin() => CharJoin.Join(batchIds, CommaSeparator);
+    public string Helper_CharJoin() => CharJoin.Join(batchIds, CommaSeparator).ToString();
 
     [Benchmark(Description = "Helper only: Utf8Join(int[])")]
-    public object Helper_Utf8Join() => Utf8Join.Join(metrics, PipeSeparator);
+    public string Helper_Utf8Join() => Utf8Join.Join(metrics, PipeSeparator).ToString();
 
     [Benchmark(Description = "Helper only: string.Join(int[])")]
     public string Helper_StringJoin() => string.Join(CommaSeparator, batchIds);
@@ -282,13 +238,13 @@ public class LoggingJoinBenchmarks
     [Benchmark(Description = "MEL: [LoggerMessage] + CharJoin(int[])")]
     public void Mel_SourceGen_CharJoin_Enabled()
     {
-        melInfo.MelLogBatchIds(CharJoin.Join(batchIds, CommaSeparator));
+        melInfo.MelLogBatchIds(batchIdsJoin);
     }
 
     [Benchmark(Description = "MEL: [LoggerMessage] + Utf8Join(int[])")]
     public void Mel_SourceGen_Utf8Join_Enabled()
     {
-        melInfo.MelLogMetrics(Utf8Join.Join(metrics, PipeSeparator));
+        melInfo.MelLogMetrics(metricsJoin);
     }
 
     [Benchmark(Description = "ZLogger: ZLogInformation + Char/Utf8Join")]
@@ -301,13 +257,13 @@ public class LoggingJoinBenchmarks
     [Benchmark(Description = "ZLogger: [ZLoggerMessage] + CharJoin(int[])")]
     public void ZLogger_SourceGen_CharJoin_Enabled()
     {
-        zloggerInfo.ZLogBatchIds(CharJoin.Join(batchIds, CommaSeparator));
+        zloggerInfo.ZLogBatchIds(batchIdsJoin);
     }
 
     [Benchmark(Description = "ZLogger: [ZLoggerMessage] + Utf8Join(int[])")]
     public void ZLogger_SourceGen_Utf8Join_Enabled()
     {
-        zloggerInfo.ZLogMetrics(Utf8Join.Join(metrics, PipeSeparator));
+        zloggerInfo.ZLogMetrics(metricsJoin);
     }
 
     // --- Baselines : string.Join and raw arrays ---
@@ -341,24 +297,26 @@ public class LoggingJoinBenchmarks
     [Benchmark(Description = "MEL: LogInformation (filtered)")]
     public void Mel_LogInformation_Filtered()
     {
-        melFiltered.LogInformation("Batch IDs: {Ids}", CharJoin.Join(batchIds, CommaSeparator));
+        melFiltered.LogInformation("Batch IDs: {Ids}", batchIdsJoin);
     }
 
     [Benchmark(Description = "MEL: [LoggerMessage] (filtered)")]
     public void Mel_SourceGen_Filtered()
     {
-        melFiltered.MelLogBatchIds(CharJoin.Join(batchIds, CommaSeparator));
+        melFiltered.MelLogBatchIds(batchIdsJoin);
     }
 
     [Benchmark(Description = "ZLogger: ZLogInformation (filtered)")]
     public void ZLogger_ZLogInformation_Filtered()
     {
-        zloggerFiltered.ZLogInformation($"Batch IDs: {CharJoin.Join(batchIds, CommaSeparator)}");
+        // This interpolated string has no interpolation holes, so it remains a fixed-message baseline:
+        // the compiler emits it as a constant and no join/formatting work occurs before filtering.
+        zloggerFiltered.ZLogInformation($"Batch IDs: 101, 102, 103, 104");
     }
 
     [Benchmark(Description = "ZLogger: [ZLoggerMessage] (filtered)")]
     public void ZLogger_SourceGen_Filtered()
     {
-        zloggerFiltered.ZLogBatchIds(CharJoin.Join(batchIds, CommaSeparator));
+        zloggerFiltered.ZLogBatchIds(batchIdsJoin);
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using Microsoft.Extensions.Logging;
 
 namespace Mis.Logging;
@@ -14,15 +15,16 @@ public class ProxyLogger<T> : ILogger<T>
 
     public void SetLogger(ILogger<T> newLogger)
     {
-        currentLogger = newLogger ?? throw new ArgumentNullException(nameof(newLogger));
+        ArgumentNullException.ThrowIfNull(newLogger);
+        Volatile.Write(ref currentLogger, newLogger);
     }
 
     public IDisposable? BeginScope<TState>(TState state) where TState : notnull 
-        => currentLogger.BeginScope(state);
+        => Volatile.Read(ref currentLogger).BeginScope(state);
 
     public bool IsEnabled(LogLevel logLevel) 
-        => currentLogger.IsEnabled(logLevel);
+        => Volatile.Read(ref currentLogger).IsEnabled(logLevel);
 
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) 
-        => currentLogger.Log(logLevel, eventId, state, exception, formatter);
+        => Volatile.Read(ref currentLogger).Log(logLevel, eventId, state, exception, formatter);
 }

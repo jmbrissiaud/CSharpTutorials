@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -26,9 +27,12 @@ public class Program
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
-        var builder = Host.CreateApplicationBuilder(args);
-
-        string path = builder.Configuration["LogFiles:Path"] ?? "logs";
+        HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+        {
+            Args = args,
+            ContentRootPath = AppContext.BaseDirectory
+        });
+        string path = Path.Combine(AppContext.BaseDirectory, builder.Configuration["LogFiles:Path"] ?? "logs");
         string pathAB = Path.Combine(path, "ab");
         string pathGen = Path.Combine(path, "general");
 
@@ -67,7 +71,7 @@ public class Program
         builder.Logging.AddFilterWithMultipleProviders<GeneralRollingFileProvider>(
             categoryKey: "MonApp.System",
             logLevel: builder.Configuration.ResolveLogLevel("MonApp.System"),
-            suppressFromOtherProviders: true);
+            suppressFromOtherProviders: false);
 
         using IHost host = builder.Build();
         ILoggerFactory loggerFactory = host.Services.GetRequiredService<ILoggerFactory>();

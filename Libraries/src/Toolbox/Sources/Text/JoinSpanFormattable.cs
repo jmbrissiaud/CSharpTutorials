@@ -1,6 +1,7 @@
 using System;
 using System.Buffers;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -75,6 +76,25 @@ internal static class CharJoinFormatHelper
         where T : ISpanFormattable
     {
         charsWritten = 0;
+        if (!item.TryFormat(destination.Slice(totalWritten), out int written, context.Format, context.Provider))
+            return false;
+
+        totalWritten += written;
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool TryWriteNullableFormattableElement(
+        ISpanFormattable? item,
+        Span<char> destination,
+        FormatContext context,
+        ref int totalWritten,
+        out int charsWritten)
+    {
+        charsWritten = 0;
+        if (item is null)
+            return true;
+
         if (!item.TryFormat(destination.Slice(totalWritten), out int written, context.Format, context.Provider))
             return false;
 
@@ -186,6 +206,14 @@ internal static class CharJoinFormatHelper
 
 internal static class CharJoinPoolHelper
 {
+    private const int MaxInitialBufferSize = 4096;
+
+    internal static int EstimateInitialBufferSize(int itemCount, int separatorLength)
+    {
+        long estimatedLength = (long)itemCount * 8 + (long)separatorLength * Math.Max(0, itemCount - 1);
+        return (int)Math.Min(MaxInitialBufferSize, estimatedLength);
+    }
+
     internal static string DecodeFromPool<TState>(
         int estimatedLength,
         TState state,
@@ -251,7 +279,7 @@ public readonly struct CharArrayJoinFormatter<T> : ISpanFormattable
         if (items.Length == 0)
             return string.Empty;
 
-        int estimatedLength = items.Length * 8 + separator.Length * Math.Max(0, items.Length - 1);
+        int estimatedLength = CharJoinPoolHelper.EstimateInitialBufferSize(items.Length, separator.Length);
         var state = (Formatter: this, Format: format, Provider: formatProvider);
         return CharJoinPoolHelper.DecodeFromPool(
             estimatedLength,
@@ -296,7 +324,7 @@ public readonly struct CharArrayStringJoinFormatter : ISpanFormattable
         if (items is null || items.Length == 0)
             return string.Empty;
 
-        int estimatedLength = items.Length * 8 + separator.Length * Math.Max(0, items.Length - 1);
+        int estimatedLength = CharJoinPoolHelper.EstimateInitialBufferSize(items.Length, separator.Length);
         var state = (Formatter: this, Format: format, Provider: formatProvider);
         return CharJoinPoolHelper.DecodeFromPool(
             estimatedLength,
@@ -345,7 +373,7 @@ public readonly struct CharListJoinFormatter<T> : ISpanFormattable
         if (items is null || items.Count == 0)
             return string.Empty;
 
-        int estimatedLength = items.Count * 8 + separator.Length * Math.Max(0, items.Count - 1);
+        int estimatedLength = CharJoinPoolHelper.EstimateInitialBufferSize(items.Count, separator.Length);
         var state = (Formatter: this, Format: format, Provider: formatProvider);
         return CharJoinPoolHelper.DecodeFromPool(
             estimatedLength,
@@ -381,36 +409,32 @@ public readonly struct CharJoinFormatter<T> : ISpanFormattable
             destination,
             out charsWritten,
             new CharJoinFormatHelper.FormatContext(format, provider),
-            static (item, dest, ref total, ctx, out written) =>
-            {
-                if (item is null)
-                {
-                    written = 0;
-                    return true;
-                }
-
-                if (!item.TryFormat(dest.Slice(total), out int itemWritten, ctx.Format, ctx.Provider))
-                {
-                    written = 0;
-                    return false;
-                }
-
-                total += itemWritten;
-                written = 0;
-                return true;
-            });
+            static (item, dest, ref total, ctx, out written)
+                => CharJoinFormatHelper.TryWriteNullableFormattableElement(item, dest, ctx, ref total, out written));
 
     public override string ToString() => ToString(null, null);
 
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        var state = (Formatter: this, Format: format, Provider: formatProvider);
+        T?[] materialized = items.ToArray();
+        if (materialized.Length == 0)
+            return string.Empty;
+
+        int estimatedLength = CharJoinPoolHelper.EstimateInitialBufferSize(materialized.Length, separator.Length);
+        var state = (Items: materialized, Separator: separator, Format: format, Provider: formatProvider);
         return CharJoinPoolHelper.DecodeFromPool(
-            64,
+            estimatedLength,
             state,
             static (s, buf, size) =>
             {
-                bool ok = s.Formatter.TryFormat(buf.AsSpan(0, size), out int written, s.Format.AsSpan(), s.Provider);
+                bool ok = CharJoinFormatHelper.TryWriteSpan(
+                    s.Items.AsSpan(),
+                    s.Separator.AsSpan(),
+                    buf.AsSpan(0, size),
+                    out int written,
+                    new CharJoinFormatHelper.FormatContext(s.Format.AsSpan(), s.Provider),
+                    static (item, dest, ref total, ctx, out itemWritten)
+                        => CharJoinFormatHelper.TryWriteNullableFormattableElement(item, dest, ctx, ref total, out itemWritten));
                 return (ok, written);
             });
     }
@@ -445,13 +469,25 @@ public readonly struct ObjectJoinFormatter : ISpanFormattable
 
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        var state = (Formatter: this, Format: format, Provider: formatProvider);
+        object?[] materialized = items.ToArray();
+        if (materialized.Length == 0)
+            return string.Empty;
+
+        int estimatedLength = CharJoinPoolHelper.EstimateInitialBufferSize(materialized.Length, separator.Length);
+        var state = (Items: materialized, Separator: separator, Format: format, Provider: formatProvider);
         return CharJoinPoolHelper.DecodeFromPool(
-            64,
+            estimatedLength,
             state,
             static (s, buf, size) =>
             {
-                bool ok = s.Formatter.TryFormat(buf.AsSpan(0, size), out int written, s.Format.AsSpan(), s.Provider);
+                bool ok = CharJoinFormatHelper.TryWriteSpan(
+                    s.Items.AsSpan(),
+                    s.Separator.AsSpan(),
+                    buf.AsSpan(0, size),
+                    out int written,
+                    new CharJoinFormatHelper.FormatContext(s.Format.AsSpan(), s.Provider),
+                    static (item, dest, ref total, ctx, out itemWritten)
+                        => CharJoinFormatHelper.TryWriteObjectElement(item, dest, ctx, ref total, out itemWritten));
                 return (ok, written);
             });
     }

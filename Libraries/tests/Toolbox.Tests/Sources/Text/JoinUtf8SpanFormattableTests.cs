@@ -493,6 +493,93 @@ public class Utf8JoinTests
         });
     }
 
+    [Test]
+    public void ToString_Utf8Enumerable_SinglePassExceedingEstimatedLength_MaterializesOnce()
+    {
+        int enumerations = 0;
+        IEnumerable<RecordingUtf8Formattable?> Sequence()
+        {
+            enumerations++;
+            if (enumerations > 1)
+                throw new InvalidOperationException("La séquence ne doit pas être ré-énumérée.");
+
+            string chunk = new('é', 32); // 64 octets UTF-8 par élément
+            for (int i = 0; i < 4; i++)
+                yield return new RecordingUtf8Formattable(chunk, shouldSucceed: true);
+        }
+
+        var formatter = Utf8Join.Join(Sequence(), " — ");
+        string result = formatter.ToString();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(enumerations, Is.EqualTo(1));
+            Assert.That(result.Length, Is.EqualTo(32 * 4 + 3 * 3));
+        });
+    }
+
+    [Test]
+    public void ToString_EmptyOrNullEnumerablesAndList_ReturnsEmptyString()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(Utf8Join.Join(Array.Empty<int>(), ", ").ToString(), Is.EqualTo(string.Empty));
+            Assert.That(Utf8Join.Join((IEnumerable<int>?)null, ", ").ToString(), Is.EqualTo(string.Empty));
+            Assert.That(Utf8Join.Join(new List<int>(), "-").ToString(), Is.EqualTo(string.Empty));
+            Assert.That(Utf8Join.Join((IEnumerable<object?>?)null, ", ").ToString(), Is.EqualTo(string.Empty));
+        });
+    }
+
+    [Test]
+    public void Join_NullSeparator_TreatsAsEmptySeparator()
+    {
+        int[] numbers = [1, 2, 3];
+        var formatter = Utf8Join.Join(numbers, separator: null!);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(FormatToUtf8String(formatter), Is.EqualTo("123"));
+            Assert.That(formatter.ToString(), Is.EqualTo("123"));
+        });
+    }
+
+    [Test]
+    public void ToString_Utf8List_WhenOutputExceedsEstimatedLength_DoublesBufferAndSucceeds()
+    {
+        string chunk = new('é', 32);
+        var list = new List<RecordingUtf8Formattable>
+        {
+            new(chunk, shouldSucceed: true),
+            new(chunk, shouldSucceed: true),
+            new(chunk, shouldSucceed: true)
+        };
+
+        string result = Utf8Join.Join(list, " — ").ToString();
+        string expected = string.Join(" — ", list);
+
+        Assert.That(result, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void TryFormat_WhenBufferFitsFirstItemButNotMultiByteSeparator_ReturnsFalseAndZeroBytes()
+    {
+        // "abc" (3 octets) + 1 octet restant < "é" (2 octets UTF-8)
+        Span<byte> buffer = stackalloc byte[4];
+        var items = new[]
+        {
+            new RecordingUtf8Formattable("abc", shouldSucceed: true),
+            new RecordingUtf8Formattable("def", shouldSucceed: true)
+        };
+
+        bool ok = Utf8Join.Join(items, "é").TryFormat(buffer, out int written, default, null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ok, Is.False);
+            Assert.That(written, Is.EqualTo(0));
+        });
+    }
+
     private sealed class RecordingUtf8Formattable(string output, bool shouldSucceed) : IUtf8SpanFormattable
     {
         public int CallCount { get; private set; }
