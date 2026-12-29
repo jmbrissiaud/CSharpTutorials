@@ -10,7 +10,7 @@
   </PropertyGroup>
   
   <ItemGroup>
-    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer " Version="$(Microsoft_System_Version)" />
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="$(Microsoft_System_Version)" />
     <PackageVersion Include="Microsoft.AspNetCore.DataProtection.Abstractions" Version="$(Microsoft_System_Version)" />
     <PackageVersion Include="Microsoft.AspNetCore.DataProtection.Extensions" Version="$(Microsoft_System_Version)" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="$(Microsoft_System_Version)" />
@@ -26,7 +26,7 @@
     <PackageVersion Include="Microsoft.Extensions.Logging.EventLog" Version="$(Microsoft_System_Version)" />
     <PackageVersion Include="Grpc.AspNetCore" Version="$(Grpc_AspNetCore)" />
     <PackageVersion Include="Grpc.AspNetCore.Server.Reflection" Version="$(Grpc_AspNetCore)" />
-    <PackageVersion Include="Scalar.AspNetCore " Version="3.6.0" />
+    <PackageVersion Include="Scalar.AspNetCore" Version="3.6.0" />
     <PackageVersion Include="ZLogger" Version="2.6.2" />
   </ItemGroup>
   
@@ -43,7 +43,7 @@
   </ItemGroup>
   
   <ItemGroup>
-    <!-- Packages for banchmarks -->
+    <!-- Packages for benchmarks -->
     <PackageVersion Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
   </ItemGroup>
 </Project>
