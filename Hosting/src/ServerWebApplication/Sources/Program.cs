@@ -26,8 +26,8 @@ namespace Mis.ServerWebApplication;
 
 public class Program
 {
-    // Purposely made async for this exwample, but you can also use the synchronous version of Main if you prefer.
-    public static async Task Main(string[] args)
+    // Purposely async for this tutorial, but the synchronous Main version is also available.
+    public static async Task<int> Main(string[] args)
     {
         using var bootstrapLoggerFactory = BootstrapLoggerFactory.CreateBootstrapLoggerFactory();
 
@@ -38,7 +38,11 @@ public class Program
 
         try
         {
-            WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+            WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions
+            {
+                Args = args,
+                ContentRootPath = AppContext.BaseDirectory
+            });
 
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -77,7 +81,7 @@ public class Program
             builder.Logging.ClearProviders();
             builder.Logging.AddLoggerFactory(targetLoggerFactory);
 
-            // Retrieve locally stored secrets for developpement environment
+            // Retrieve locally stored secrets for the development environment.
             // See https://learn.microsoft.com/en-us/aspnet/core/security/app-secrets?view=aspnetcore-10.0&tabs=windows%2Cpowershell
             builder.Configuration.AddUserSecrets<Program>();
             // No hot reload is possible for secrets afterward
@@ -120,18 +124,8 @@ public class Program
                     // Init local DB to simulate a real remote distant persistency service
                     host.Services.EnsureDbIsCorrect();
 
-                    // To support both HTTP and HTTPS, we need to redirect HTTP to HTTPS. This is important for security, especially when dealing with authentication and sensitive data.
-                    host.UseHttpsRedirection();
-
-                    // Activate authentication and authorization middleware in the request pipeline
-                    host.UseAuthentication();
-                    host.UseAuthorization();
-
-                    // Controllers mapping
-                    host.MapControllersInternal();
-                    host.MapGrpcInternal();
-
-                    // In development, we want to see detailed error pages and have access to the OpenAPI documentation. In production, we want to handle exceptions gracefully without exposing sensitive information.
+                    // Register exception handling before authentication and authorization
+                    // so exceptions from every subsequent request middleware are handled consistently.
                     if (host.Environment.IsDevelopment())
                     {
                         host.UseDeveloperExceptionPage();
@@ -141,6 +135,18 @@ public class Program
                     {
                         host.UseExceptionHandler();
                     }
+
+                    // To support both HTTP and HTTPS, we need to redirect HTTP to HTTPS. This is important for security, especially when dealing with authentication and sensitive data.
+                    host.UseHttpsRedirection();
+
+                    // Activate authentication and authorization middleware in the request pipeline
+                    host.UseRateLimiter();
+                    host.UseAuthentication();
+                    host.UseAuthorization();
+
+                    // Controllers mapping
+                    host.MapControllersInternal();
+                    host.MapGrpcInternal();
 
                     // Start the application
                     logger.LogInformation("Starting the application...");
@@ -152,16 +158,25 @@ public class Program
                 catch (Exception ex)
                 {
                     logger.LogCritical(ex, "Application terminated unexpectedly");
+                    Environment.ExitCode = 1;
                 }
             }
             logger.LogInformation("***************************************************************");
             logger.LogInformation("*                          I'll be back                       *");
             logger.LogInformation("***************************************************************");
+
+            if (Environment.ExitCode != 0)
+            {
+                return 1;
+            }
         }
         catch (Exception ex)
         {
-            // Because here whatever happen host and corresponfing logger has been disposed
+            // Here, the host and corresponding logger have already been disposed.
             bootstrapLogger.LogCritical(ex, "Application terminated unexpectedly");
+            Environment.ExitCode = 1;
         }
+
+        return Environment.ExitCode == 0 ? 0 : 1;
     }
 }

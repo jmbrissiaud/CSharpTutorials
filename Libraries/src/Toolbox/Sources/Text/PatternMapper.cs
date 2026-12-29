@@ -42,6 +42,8 @@ public class PatternMapper
         if (string.IsNullOrEmpty(input))
             return input;
 
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (mapper != null)
         {
             return pattern.Replace(input, match =>

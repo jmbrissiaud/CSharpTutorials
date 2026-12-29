@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -236,6 +237,31 @@ public class DisposableTests
         Assert.That(callCount, Is.EqualTo(1));
     }
 
+    [Test]
+    public async Task DisposeAsync_ValueTaskAction_ConcurrentCalls_AllWaitForCompletion()
+    {
+        var cleanupStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cleanupComplete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var disposable = Disposable.Create((Func<ValueTask>)(async () =>
+        {
+            cleanupStarted.TrySetResult();
+            await cleanupComplete.Task;
+        }));
+
+        var first = disposable.DisposeAsync().AsTask();
+        await cleanupStarted.Task;
+
+        var waiterCount = 50;
+        var waiters = Enumerable.Range(0, waiterCount)
+            .Select(_ => disposable.DisposeAsync().AsTask())
+            .ToArray();
+
+        Assert.That(waiters.All(task => !task.IsCompleted), Is.True);
+
+        cleanupComplete.TrySetResult();
+        await Task.WhenAll(waiters.Prepend(first));
+    }
+
     #endregion
 
     #region Create(Func<Task>) & AsAsyncDisposable(Func<Task>)
@@ -318,8 +344,32 @@ public class DisposableTests
         });
 
         Assert.That(async () => await disposable.DisposeAsync(), Throws.InvalidOperationException.With.Message.EqualTo("Async boom"));
-        Assert.That(async () => await disposable.DisposeAsync(), Throws.Nothing);
+        Assert.That(async () => await disposable.DisposeAsync(), Throws.InvalidOperationException.With.Message.EqualTo("Async boom"));
         Assert.That(callCount, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task DisposeAsync_TaskAction_ConcurrentCalls_AllWaitForCompletion()
+    {
+        var cleanupStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cleanupComplete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var disposable = Disposable.Create((Func<Task>)(async () =>
+        {
+            cleanupStarted.TrySetResult();
+            await cleanupComplete.Task;
+        }));
+
+        var first = disposable.DisposeAsync().AsTask();
+        await cleanupStarted.Task;
+
+        var waiters = Enumerable.Range(0, 50)
+            .Select(_ => disposable.DisposeAsync().AsTask())
+            .ToArray();
+
+        Assert.That(waiters.All(task => !task.IsCompleted), Is.True);
+
+        cleanupComplete.TrySetResult();
+        await Task.WhenAll(waiters.Prepend(first));
     }
 
     #endregion

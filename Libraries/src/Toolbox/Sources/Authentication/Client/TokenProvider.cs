@@ -11,33 +11,46 @@ public sealed class TokenProvider(
 {
     private readonly TimeProvider timeProvider = timeProvider ?? TimeProvider.System;
     private readonly ConcurrentDictionary<string, ScopeGate> gates = new(StringComparer.Ordinal);
+    private readonly Lock lifecycleLock = new(); // ou private readonly object lifecycleLock = new(); si < .NET 9/10
+
     private bool disposed;
+    private int activeOperations;
+    private readonly TaskCompletionSource noActiveOperations =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource disposalCompletion =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool disposalStarted;
 
     public async Task<string> GetTokenAsync(string scope, CancellationToken ct = default)
     {
-        ObjectDisposedException.ThrowIf(disposed, this);
-
-        var gate = GetGate(scope);
-
-        if (gate.TryGetValidToken(timeProvider.GetUtcNow(), out var cachedToken))
-        {
-            return cachedToken;
-        }
-
-        await gate.Semaphore.WaitAsync(ct);
+        ArgumentNullException.ThrowIfNull(scope);
+        var gate = BeginOperation(scope);
         try
         {
-            var now = timeProvider.GetUtcNow();
-            if (gate.TryGetValidToken(now, out cachedToken))
+            if (gate.TryGetValidToken(timeProvider.GetUtcNow(), out var cachedToken))
             {
                 return cachedToken;
             }
 
-            return await FetchAndStoreTokenAsync(gate, scope, now, ct);
+            await gate.Semaphore.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                var now = timeProvider.GetUtcNow();
+                if (gate.TryGetValidToken(now, out cachedToken))
+                {
+                    return cachedToken;
+                }
+
+                return await FetchAndStoreTokenAsync(gate, scope, now, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                gate.Semaphore.Release();
+            }
         }
         finally
         {
-            gate.Semaphore.Release();
+            EndOperation();
         }
     }
 
@@ -46,34 +59,39 @@ public sealed class TokenProvider(
         string? failedToken = null,
         CancellationToken ct = default)
     {
-        ObjectDisposedException.ThrowIf(disposed, this);
-
-        var gate = GetGate(scope);
-
-        var nowBeforeLock = timeProvider.GetUtcNow();
-        if (!string.IsNullOrEmpty(failedToken) &&
-            gate.TryGetTokenIfDifferent(failedToken, nowBeforeLock, out var alreadyRefreshedToken))
-        {
-            return alreadyRefreshedToken;
-        }
-
-        await gate.Semaphore.WaitAsync(ct);
+        ArgumentNullException.ThrowIfNull(scope);
+        var gate = BeginOperation(scope);
         try
         {
-            var now = timeProvider.GetUtcNow();
-
+            var nowBeforeLock = timeProvider.GetUtcNow();
             if (!string.IsNullOrEmpty(failedToken) &&
-                gate.TryGetTokenIfDifferent(failedToken, now, out alreadyRefreshedToken))
+                gate.TryGetTokenIfDifferent(failedToken, nowBeforeLock, out var alreadyRefreshedToken))
             {
                 return alreadyRefreshedToken;
             }
 
-            gate.Invalidate();
-            return await FetchAndStoreTokenAsync(gate, scope, now, ct);
+            await gate.Semaphore.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                var now = timeProvider.GetUtcNow();
+
+                if (!string.IsNullOrEmpty(failedToken) &&
+                    gate.TryGetTokenIfDifferent(failedToken, now, out alreadyRefreshedToken))
+                {
+                    return alreadyRefreshedToken;
+                }
+
+                gate.Invalidate();
+                return await FetchAndStoreTokenAsync(gate, scope, now, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                gate.Semaphore.Release();
+            }
         }
         finally
         {
-            gate.Semaphore.Release();
+            EndOperation();
         }
     }
 
@@ -83,7 +101,7 @@ public sealed class TokenProvider(
         DateTimeOffset now,
         CancellationToken ct)
     {
-        var response = await tokenClient.RequestClientCredentialsAsync(scope, ct);
+        var response = await tokenClient.RequestClientCredentialsAsync(scope, ct).ConfigureAwait(false);
 
         var margin = TimeSpan.FromSeconds(Math.Min(60, response.Validity.TotalSeconds / 5.0));
         var lifetime = TimeSpan.FromSeconds(Math.Max(10, response.Validity.TotalSeconds)) - margin;
@@ -93,24 +111,100 @@ public sealed class TokenProvider(
         return response.AccessToken;
     }
 
-    private ScopeGate GetGate(string scope) =>
-        gates.GetOrAdd(scope, static _ => new ScopeGate());
+    private ScopeGate BeginOperation(string scope)
+    {
+        lock (lifecycleLock)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            activeOperations++;
+        }
+
+        // Si DisposeAsync a démarré entre la sortie du lock et GetOrAdd,
+        // on évite de laisser un gate orphelin non disposé.
+        ScopeGate gate = gates.GetOrAdd(scope, static _ => new ScopeGate());
+
+        bool isDisposed;
+        lock (lifecycleLock)
+        {
+            isDisposed = disposed;
+        }
+
+        if (isDisposed)
+        {
+            EndOperation();
+            ObjectDisposedException.ThrowIf(true, this);
+        }
+
+        return gate;
+    }
+
+    private void EndOperation()
+    {
+        bool shouldSignal = false;
+        lock (lifecycleLock)
+        {
+            activeOperations--;
+            if (activeOperations == 0 && disposed)
+            {
+                shouldSignal = true;
+            }
+        }
+
+        if (shouldSignal)
+        {
+            noActiveOperations.TrySetResult();
+        }
+    }
 
     public async ValueTask DisposeAsync()
     {
-        if (disposed)
+        TaskCompletionSource? waitForExistingDisposal = null;
+        bool shouldSignalNow = false;
+
+        lock (lifecycleLock)
         {
+            if (disposalStarted)
+            {
+                waitForExistingDisposal = disposalCompletion;
+            }
+            else
+            {
+                disposalStarted = true;
+                disposed = true;
+                shouldSignalNow = activeOperations == 0;
+            }
+        }
+
+        if (waitForExistingDisposal is not null)
+        {
+            await waitForExistingDisposal.Task.ConfigureAwait(false);
             return;
         }
 
-        disposed = true;
-
-        foreach (var gate in gates.Values)
+        try
         {
-            await gate.DisposeAsync();
-        }
+            if (shouldSignalNow)
+            {
+                noActiveOperations.TrySetResult();
+            }
 
-        gates.Clear();
+            await noActiveOperations.Task.ConfigureAwait(false);
+
+            ScopeGate[] gatesToDispose = [.. gates.Values];
+            gates.Clear();
+
+            foreach (var gate in gatesToDispose)
+            {
+                await gate.DisposeAsync().ConfigureAwait(false);
+            }
+
+            disposalCompletion.TrySetResult();
+        }
+        catch (Exception ex)
+        {
+            disposalCompletion.TrySetException(ex);
+            throw;
+        }
     }
 
     private sealed record CachedToken(string Token, DateTimeOffset ExpiresAt);
@@ -169,7 +263,7 @@ public sealed class TokenProvider(
                 _current = null;
             }
         }
-        
+
         public ValueTask DisposeAsync()
         {
             Semaphore.Dispose();

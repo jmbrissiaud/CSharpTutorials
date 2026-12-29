@@ -12,13 +12,17 @@ public static class ConfigurationSourceTracker
 {
     private static readonly string[] SensitiveKeywords = new[] 
     { 
-        "password", "secret", "key", "token", "connectionstring", "pwd" 
+        "password", "secret", "key", "token", "pwd",
+        "credential", "private", "certificate", "authorization"
     };
-
 
     public static SensitivePredicateFunc DefaultSensitivePredicate = (_, key, _) =>
     {
-        return SensitiveKeywords.Any(k => key.Contains(k, StringComparison.OrdinalIgnoreCase));
+        bool isConnectionString = key.StartsWith("ConnectionStrings:", StringComparison.OrdinalIgnoreCase);
+        bool containsSensitiveKeyword = SensitiveKeywords.Any(k =>
+            key.Contains(k, StringComparison.OrdinalIgnoreCase));
+
+        return isConnectionString || containsSensitiveKeyword;
     };
 
     public static JsonObject BuildHierarchicalJsonWithSources(IConfiguration configuration, SensitivePredicateFunc? isSensitive = null)
@@ -26,38 +30,37 @@ public static class ConfigurationSourceTracker
         isSensitive ??= DefaultSensitivePredicate;
         var root = new JsonObject();
 
-        // 1. Récupération de la racine pour accéder aux providers
+        // 1. Retrieve the configuration root to access providers.
         if (configuration is not IConfigurationRoot configRoot)
         {
-            throw new ArgumentException("L'objet configuration doit être un IConfigurationRoot.", nameof(configuration));
+            throw new ArgumentException("The configuration object must be an IConfigurationRoot.", nameof(configuration));
         }
 
-        // 2. Dictionnaire temporaire pour stocker la paire (Valeur, Source) par clé
+        // 2. Temporarily store the effective value and source provider for each key.
         var configDetails = new Dictionary<string, (string? Value, string Source)>(StringComparer.OrdinalIgnoreCase);
 
-        // On parcourt les providers dans l'ordre inverse pour respecter la hiérarchie de surcharge .NET
-        // (du moins prioritaire au plus prioritaire, ou inversement selon ce qu'on souhaite écraser)
+        // Later providers override earlier providers in .NET configuration precedence.
         foreach (var provider in configRoot.Providers)
         {
             string sourceName = provider.ToString() ?? "Unknown Source";
 
-            // Récupération de toutes les clés gérées par ce provider spécifique
+            // Retrieve every key managed by this provider.
             foreach (var key in GetKeys(provider, null))
             {
                 if (provider.TryGet(key, out var value) && value != null)
                 {
-                    // Le dernier provider qui fournit la clé l'emporte (comportement standard de .NET)
+                    // The last provider that supplies the key wins.
                     configDetails[key] = (value, sourceName);
                 }
             }
         }
 
-        // 3. Tri alphabétique des clés pour un rendu propre
+        // 3. Sort keys alphabetically for a readable snapshot.
         var sortedEntries = configDetails
             .Where(kvp => !string.IsNullOrEmpty(kvp.Key))
             .OrderBy(kvp => kvp.Key, StringComparer.OrdinalIgnoreCase);
 
-        // 4. Construction de l'arbre JSON hiérarchique
+        // 4. Build the hierarchical JSON tree.
         foreach (var kvp in sortedEntries)
         {
             var segments = kvp.Key.Split(':');
@@ -74,11 +77,11 @@ public static class ConfigurationSourceTracker
             }
 
             string leafKey = segments[^1];
-            bool isSensitiveEntry = isSensitive(configuration, leafKey, kvp.Value.Value);
+            bool isSensitiveEntry = isSensitive(configuration, kvp.Key, kvp.Value.Value);
             string? displayValue = isSensitiveEntry ? "*****" : kvp.Value.Value;
             string sourceName = kvp.Value.Source;
 
-            // On stocke un objet contenant la valeur et sa source au lieu d'une simple chaîne
+            // Store the display value and its source instead of a plain string.
             var leafObject = new JsonObject
             {
                 ["Value"] = displayValue,
@@ -91,7 +94,7 @@ public static class ConfigurationSourceTracker
         return root;
     }
 
-    // Méthode d'assistance pour extraire récursivement les clés d'un IConfigurationProvider
+    // Recursively extracts every key managed by an IConfigurationProvider.
     private static IEnumerable<string> GetKeys(IConfigurationProvider provider, string? parentPath)
     {
         return provider.GetChildKeys(Enumerable.Empty<string>(), parentPath)

@@ -5,6 +5,8 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace Mis.ServerWebApplication.Web;
@@ -12,10 +14,14 @@ namespace Mis.ServerWebApplication.Web;
 public class GlobalExceptionHandler : IExceptionHandler
 {
     private readonly ILogger<GlobalExceptionHandler> logger;
+    private readonly IWebHostEnvironment environment;
 
-    public GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger)
+    public GlobalExceptionHandler(
+        ILogger<GlobalExceptionHandler> logger,
+        IWebHostEnvironment environment)
     {
         this.logger = logger;
+        this.environment = environment;
     }
 
     public async ValueTask<bool> TryHandleAsync(
@@ -23,40 +29,42 @@ public class GlobalExceptionHandler : IExceptionHandler
         Exception exception,
         CancellationToken cancellationToken)
     {
-        // Journalisation de l'exception non gérée avec un niveau critique ou d'erreur
-        logger.LogError(exception, "Une exception non gérée est survenue lors du traitement de la requête : {Message}", exception.Message);
+        // Log the unhandled exception at error level.
+        logger.LogError(exception, "An unhandled exception occurred while processing the request: {Message}", exception.Message);
 
-        // Définition du code de statut HTTP par défaut (ex: 500 Internal Server Error)
+        // Define the default HTTP status code (for example, 500 Internal Server Error).
         var statusCode = StatusCodes.Status500InternalServerError;
-        var title = "Erreur interne du serveur";
+        var title = "Internal Server Error";
 
-        // Vous pouvez affiner selon le type d'exception si nécessaire
+        // Adapt the status and title to specific exception types when needed.
         if (exception is UnauthorizedAccessException)
         {
             statusCode = StatusCodes.Status401Unauthorized;
-            title = "Non autorisé";
+            title = "Unauthorized";
         }
         else if (exception is KeyNotFoundException)
         {
             statusCode = StatusCodes.Status404NotFound;
-            title = "Ressource introuvable";
+            title = "Resource not found";
         }
 
-        // Création de la réponse normalisée (Problem Details)
+        // Create the standardized Problem Details response.
         var problemDetails = new ProblemDetails
         {
             Status = statusCode,
             Title = title,
-            Detail = exception.Message,
+            Detail = environment.IsDevelopment()
+                ? exception.Message
+                : "An internal error prevented the request from being processed.",
             Instance = httpContext.Request.Path
         };
 
         httpContext.Response.StatusCode = statusCode;
 
-        // Écriture de la réponse au format JSON
+        // Write the response as JSON.
         await httpContext.Response.WriteAsJsonAsync(problemDetails, cancellationToken);
 
-        // Indique que l'exception a été entièrement traitée
+        // Mark the exception as fully handled.
         return true;
     }
 }

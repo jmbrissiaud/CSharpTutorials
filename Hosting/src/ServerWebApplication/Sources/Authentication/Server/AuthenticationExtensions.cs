@@ -14,6 +14,9 @@ namespace Mis.ServerWebApplication.Authentication.Server;
 
 public static class AuthenticationExtensions
 {
+    public const string ScopeClaim = "scope";
+    public const string ApiReadScope = "api.read";
+
     public static IHostApplicationBuilder AddAuthenticationServerInternal(this IHostApplicationBuilder builder)
     {
         var jwtKey = builder.Configuration["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key is missing.");
@@ -39,12 +42,16 @@ public static class AuthenticationExtensions
 
     public sealed record IssuedAccessToken(string Token, TimeSpan Validity);
 
-    public static IssuedAccessToken BuildAccessToken(this User user, IConfiguration configuration)
+    public static IssuedAccessToken BuildAccessToken(
+        this User user,
+        IConfiguration configuration,
+        string scope)
     {
         var claims = new List<Claim>
         {
             new Claim(JwtRegisteredClaimNames.Name, user.Username),
-            new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString())
+            new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+            new Claim(ScopeClaim, scope)
         };
 
         // Dynamically add ALL user roles as separate claims

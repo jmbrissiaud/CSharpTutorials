@@ -44,7 +44,7 @@ public static class EndpointsExtensions
     {
         serviceCollection.AddRateLimiter(options =>
         {
-            // Réponse HTTP retournée lorsque la limite est dépassée (429 Too Many Requests)
+            // HTTP response returned when the limit is exceeded (429 Too Many Requests).
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
             options.AddPolicy("login", httpContext =>
@@ -75,7 +75,9 @@ public static class EndpointsExtensions
 
         app.MapPost("/api/auth/login", async (LoginDto model, AppDbContext db, IPasswordHasher<User> passwordHasher, IConfiguration configuration) =>
         {
-            if (string.IsNullOrWhiteSpace(model.Username) || string.IsNullOrEmpty(model.Password))
+            if (string.IsNullOrWhiteSpace(model.Username) ||
+                string.IsNullOrEmpty(model.Password) ||
+                !string.Equals(model.Scope, AuthenticationExtensions.ApiReadScope, StringComparison.Ordinal))
             {
                 return Results.Unauthorized();
             }
@@ -88,7 +90,7 @@ public static class EndpointsExtensions
                 return Results.Unauthorized();
             }
 
-            var issued = user.BuildAccessToken(configuration);
+            var issued = user.BuildAccessToken(configuration, model.Scope);
             return Results.Ok(new AuthTokenResponseDto(
                 AccessToken: issued.Token,
                 TokenType: JwtBearerDefaults.AuthenticationScheme,
@@ -135,7 +137,7 @@ public static class EndpointsExtensions
 
             return Results.Ok(currentUser);
         })
-        .RequireAuthorization(AuthorizationPolicies.User);
+        .RequireAuthorization(AuthorizationPolicies.ApiRead, AuthorizationPolicies.User);
 
         app.MapGet("/api/admin/users", async (AppDbContext dbContext) =>
         {
@@ -145,7 +147,7 @@ public static class EndpointsExtensions
 
             return Results.Ok(users);
         })
-        .RequireAuthorization(AuthorizationPolicies.AdminOnly);
+        .RequireAuthorization(AuthorizationPolicies.ApiRead, AuthorizationPolicies.AdminOnly);
 
         app.MapPut("/api/admin/users/{id}/roles", async (int id, UpdateRolesDto model, AppDbContext db) =>
         {

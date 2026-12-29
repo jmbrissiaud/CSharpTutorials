@@ -44,6 +44,15 @@ public sealed class BackoffCalculatorTests
             new BackoffCalculator(jitterFactor: jitterFactor));
     }
 
+    [TestCase(double.NaN)]
+    [TestCase(double.PositiveInfinity)]
+    [TestCase(double.NegativeInfinity)]
+    public void Constructor_WithNonFiniteMultiplier_ThrowsArgumentOutOfRangeException(double multiplier)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new BackoffCalculator(multiplier: multiplier));
+    }
+
     [TestCase(0)]
     [TestCase(-5)]
     public void GetDelay_WithAttemptLessThanOne_ThrowsArgumentOutOfRangeException(int attempt)
@@ -108,6 +117,50 @@ public sealed class BackoffCalculatorTests
         var delay = calculator.GetDelay(1);
 
         Assert.That(delay.TotalMilliseconds, Is.EqualTo(expectedMs).Within(1e-6));
+    }
+
+    [Test]
+    public void GetDelay_WithSmallMultiplier_ContinuesGrowingBeforeMaxDelay()
+    {
+        var calculator = new BackoffCalculator(
+            initialDelay: TimeSpan.FromMilliseconds(250),
+            maxDelay: TimeSpan.FromSeconds(10),
+            multiplier: 1.01,
+            jitterFactor: 0.0);
+
+        var attempt31 = calculator.GetDelay(31).TotalMilliseconds;
+        var attempt32 = calculator.GetDelay(32).TotalMilliseconds;
+
+        Assert.That(attempt32, Is.GreaterThan(attempt31));
+    }
+
+    [Test]
+    public void GetDelay_WithMultiplierOne_RemainsAtInitialDelay()
+    {
+        var calculator = new BackoffCalculator(
+            initialDelay: TimeSpan.FromMilliseconds(250),
+            maxDelay: TimeSpan.FromSeconds(10),
+            multiplier: 1.0,
+            jitterFactor: 0.0);
+
+        Assert.That(calculator.GetDelay(1), Is.EqualTo(TimeSpan.FromMilliseconds(250)));
+        Assert.That(calculator.GetDelay(100), Is.EqualTo(TimeSpan.FromMilliseconds(250)));
+    }
+
+    [Test]
+    public void GetDelay_BeyondThreshold_RemainsAtMaxDelay()
+    {
+        var calculator = new BackoffCalculator(
+            initialDelay: TimeSpan.FromMilliseconds(250),
+            maxDelay: TimeSpan.FromSeconds(10),
+            multiplier: 1.01,
+            jitterFactor: 0.0);
+
+        var attempt1000 = calculator.GetDelay(1000);
+        var attemptIntMax = calculator.GetDelay(int.MaxValue);
+
+        Assert.That(attempt1000, Is.EqualTo(TimeSpan.FromSeconds(10)));
+        Assert.That(attemptIntMax, Is.EqualTo(TimeSpan.FromSeconds(10)));
     }
 
     [Test]

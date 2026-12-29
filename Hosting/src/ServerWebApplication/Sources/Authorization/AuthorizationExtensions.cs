@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Mis.CommonHosting.EntityFramework.Model;
+using Mis.ServerWebApplication.Authentication.Server;
 
 namespace Mis.ServerWebApplication.Authorization;
 
@@ -28,6 +29,9 @@ public static class AuthorizationExtensions
 
             options.AddPolicy(AuthorizationPolicies.AtLeast40, policy =>
                 policy.AddRequirements(new MinimumAgeRequirement(40)));
+
+            options.AddPolicy(AuthorizationPolicies.ApiRead, policy =>
+                policy.RequireClaim(AuthenticationExtensions.ScopeClaim, AuthenticationExtensions.ApiReadScope));
         });
 
         return serviceCollection;

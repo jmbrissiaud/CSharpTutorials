@@ -17,7 +17,7 @@ namespace Mis.ServerHostApplication;
 public class Program
 {
     // For a async equivalent look at ServerWebApplication
-    public static void Main(string[] args)
+    public static int Main(string[] args)
     {
         using var bootstrapLoggerFactory = BootstrapLoggerFactory.CreateBootstrapLoggerFactory();
 
@@ -28,7 +28,11 @@ public class Program
 
         try
         {
-            HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
+            HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+            {
+                Args = args,
+                ContentRootPath = AppContext.BaseDirectory
+            });
 
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -68,7 +72,7 @@ public class Program
             builder.Logging.ClearProviders();
             builder.Logging.AddLoggerFactory(targetLoggerFactory);
 
-            // Retrieve locally stored secrets for developpement environment
+            // Retrieve locally stored secrets for the development environment.
             // See https://learn.microsoft.com/en-us/aspnet/core/security/app-secrets?view=aspnetcore-10.0&tabs=windows%2Cpowershell
             builder.Configuration.AddUserSecrets<Program>();
             // No hot reload is possible for secrets afterward
@@ -102,16 +106,25 @@ public class Program
                 catch (Exception ex)
                 {
                     logger.LogCritical(ex, "Application terminated unexpectedly");
+                    Environment.ExitCode = 1;
                 }
             }
             logger.LogInformation("***************************************************************");
             logger.LogInformation("*                          I'll be back                       *");
             logger.LogInformation("***************************************************************");
+
+            if (Environment.ExitCode != 0)
+            {
+                return 1;
+            }
         }
         catch (Exception ex)
         {
-            // Because here whatever happen host and corresponfing logger has been disposed
+            // Here, the host and corresponding logger have already been disposed.
             bootstrapLogger.LogCritical(ex, "Application terminated unexpectedly");
+            Environment.ExitCode = 1;
         }
+
+        return Environment.ExitCode == 0 ? 0 : 1;
     }
 }

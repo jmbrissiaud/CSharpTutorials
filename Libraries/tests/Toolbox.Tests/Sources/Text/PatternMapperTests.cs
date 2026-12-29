@@ -231,4 +231,16 @@ public class PatternMapperTests
         // Assert
         Assert.That(result, Is.EqualTo("Config async_setting"));
     }
+
+    [Test]
+    public void Map_NoMatchesAndCancellationRequested_ThrowsOperationCanceledException()
+    {
+        var regex = new Regex(@"\{(\w+)\}");
+        var mapper = new PatternMapper(regex, variableName => variableName);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() =>
+            mapper.Map("No placeholders", cts.Token));
+    }
 }

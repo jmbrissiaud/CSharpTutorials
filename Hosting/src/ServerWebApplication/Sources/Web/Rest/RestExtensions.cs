@@ -1,6 +1,8 @@
 ﻿using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -30,23 +32,34 @@ public static class RestExtensions
                     Type = SecuritySchemeType.Http,
                     Scheme = "bearer",
                     BearerFormat = "JWT",
-                    Description = "Enter your JWT token as: ******"
+                    Description = "Enter the JWT token returned by /api/auth/login."
                 };
 
                 securitySchemes.Add(JwtBearerDefaults.AuthenticationScheme, bearerScheme);
 
-                // 2. Global application by directly associating the scheme instance
-                document.Security ??= [];
-                document.Security.Add(new OpenApiSecurityRequirement
+                return Task.CompletedTask;
+            });
+
+            options.AddOperationTransformer((operation, context, cancellationToken) =>
+            {
+                bool requiresAuthorization = context.Description.ActionDescriptor.EndpointMetadata
+                    .OfType<IAuthorizeData>()
+                    .Any();
+
+                if (requiresAuthorization)
                 {
-                    {
-                        new OpenApiSecuritySchemeReference(JwtBearerDefaults.AuthenticationScheme, document),
-                        new List<string>()
-                    }
-                });
+                    operation.Security =
+                    [
+                        new OpenApiSecurityRequirement
+                        {
+                            [new OpenApiSecuritySchemeReference(JwtBearerDefaults.AuthenticationScheme, context.Document)] = []
+                        }
+                    ];
+                }
 
                 return Task.CompletedTask;
             });
+
         });
 
         return serviceCollection;

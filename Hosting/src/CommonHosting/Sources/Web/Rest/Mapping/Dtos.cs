@@ -1,6 +1,6 @@
 namespace Mis.CommonHosting.Web.Rest.Mapping;
 
-public sealed record LoginDto(string Username, string Password, string scope);
+public sealed record LoginDto(string Username, string Password, string Scope);
 public sealed record AuthTokenResponseDto(
     string AccessToken,
     string TokenType,

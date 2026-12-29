@@ -7,4 +7,5 @@ public static class AuthorizationPolicies
     public const string Manager = "Manager";
     public const string AtLeast40 = "AtLeast40";
     public const string AtMost25 = "AtMost25";
+    public const string ApiRead = "ApiRead";
 }

@@ -266,6 +266,57 @@ public sealed class TokenProviderTests
     }
 
     [Test]
+    public async Task DisposeAsync_ThenGetTokenForNewScope_ThrowsObjectDisposedException()
+    {
+        await sut.DisposeAsync();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () =>
+            await sut.GetTokenAsync("never-created"));
+
+        await tokenClient.DidNotReceive()
+            .RequestClientCredentialsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task NullScope_ThrowsArgumentNullExceptionWithoutBlockingDisposal()
+    {
+        await Assert.ThrowsAsync<ArgumentNullException>(async () =>
+            await sut.GetTokenAsync(null!));
+        await Assert.ThrowsAsync<ArgumentNullException>(async () =>
+            await sut.RefreshTokenAsync(null!));
+
+        await sut.DisposeAsync();
+    }
+
+    [Test]
+    public async Task DisposeAsync_WaitsForInFlightFetchBeforeRejectingAndCompleting()
+    {
+        var endpointStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var endpointComplete = new TaskCompletionSource<TokenResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        tokenClient.RequestClientCredentialsAsync("slow", Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                endpointStarted.TrySetResult();
+                return endpointComplete.Task;
+            });
+
+        var fetchTask = sut.GetTokenAsync("slow");
+        await endpointStarted.Task;
+
+        var disposeTask = sut.DisposeAsync().AsTask();
+        Assert.That(disposeTask.IsCompleted, Is.False);
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () =>
+            await sut.GetTokenAsync("new-scope"));
+
+        endpointComplete.SetResult(new TokenResponse("slow-token", TimeSpan.FromMinutes(5)));
+
+        Assert.That(await fetchTask, Is.EqualTo("slow-token"));
+        await disposeTask;
+    }
+
+    [Test]
     public async Task DefaultConstructor_UsesSystemTimeProvider()
     {
         var client = Substitute.For<ITokenEndpointClient>();

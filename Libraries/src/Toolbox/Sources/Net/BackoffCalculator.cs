@@ -10,7 +10,7 @@ public sealed class BackoffCalculator
 {
     private static readonly TimeSpan InitialBackoff = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan MaxBackoff = TimeSpan.FromSeconds(10);
-    
+
     private readonly TimeSpan initialDelay;
     private readonly TimeSpan maxDelay;
     private readonly double multiplier;
@@ -37,7 +37,11 @@ public sealed class BackoffCalculator
 
         ArgumentOutOfRangeException.ThrowIfLessThan(initial, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThan(max, initial);
-        ArgumentOutOfRangeException.ThrowIfLessThan(multiplier, 1.0);
+
+        if (!double.IsFinite(multiplier) || multiplier < 1.0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(multiplier));
+        }
 
         if (double.IsNaN(jitterFactor) || jitterFactor is < 0.0 or > 1.0)
         {
@@ -59,9 +63,37 @@ public sealed class BackoffCalculator
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(attempt, 1);
 
-        var exponent = Math.Min(attempt - 1, 30);
-        var rawMs = initialDelay.TotalMilliseconds * Math.Pow(multiplier, exponent);
-        var cappedMs = Math.Min(rawMs, maxDelay.TotalMilliseconds);
+        var initialMs = initialDelay.TotalMilliseconds;
+        var maxMs = maxDelay.TotalMilliseconds;
+
+        if (initialMs <= 0.0 || maxMs <= 0.0)
+        {
+            return TimeSpan.Zero;
+        }
+
+        double cappedMs;
+        if (initialMs >= maxMs)
+        {
+            cappedMs = maxMs;
+        }
+        else if (multiplier == 1.0)
+        {
+            cappedMs = initialMs;
+        }
+        else
+        {
+            int exponent = attempt - 1;
+            double currentMs = initialMs * Math.Pow(multiplier, exponent);
+
+            if (!double.IsFinite(currentMs) || currentMs >= maxMs)
+            {
+                cappedMs = maxMs;
+            }
+            else
+            {
+                cappedMs = currentMs;
+            }
+        }
 
         if (jitterFactor == 0.0 || cappedMs <= 0.0)
         {
@@ -69,7 +101,7 @@ public sealed class BackoffCalculator
         }
 
         var offset = (random.NextDouble() * 2.0 - 1.0) * jitterFactor;
-        var jitteredMs = Math.Clamp(cappedMs * (1.0 + offset), 0.0, maxDelay.TotalMilliseconds);
+        var jitteredMs = Math.Clamp(cappedMs * (1.0 + offset), 0.0, maxMs);
 
         return TimeSpan.FromMilliseconds(jitteredMs);
     }

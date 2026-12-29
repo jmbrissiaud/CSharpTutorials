@@ -30,10 +30,36 @@ The repository is divided into four main projects:
 
 | Project | Description |
 | :--- | :--- |
-| **[Toolbox](src/Toolbox)** | Reusable utility classes designed to be shared across any project. |
+| **[Toolbox](../Libraries/src/Toolbox/Toolbox.csproj)** | Reusable utility classes designed to be shared across any project. |
 | **[CommonHosting](src/CommonHosting)** | Core implementation examples for logging, configuration, EF Core, services, and security. |
 | **[ServerHostApplication](src/ServerHostApplication)** | A standard console host application integrating all `CommonHosting` features. |
 | **[ServerWebApplication](src/ServerWebApplication)** | A self-hosted [Kestrel](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/servers/kestrel) web application extending the host lifecycle with REST and gRPC APIs. |
+
+---
+
+## ▶️ Run
+
+Build the complete solution:
+
+```shell
+dotnet build Hosting/Hosting.slnx
+```
+
+Run the generic host tutorial:
+
+```shell
+dotnet run --project Hosting/src/ServerHostApplication/ServerHostApplication.csproj --launch-profile Development
+```
+
+Run the web application tutorial:
+
+```shell
+dotnet run --project Hosting/src/ServerWebApplication/ServerWebApplication.csproj --launch-profile Development
+```
+
+The Development launch profile opens Scalar at `https://localhost:12345/scalar/v1`. The same application also listens on `http://localhost:12346`.
+
+To stop either application, use `Ctrl+C`. The web application can also be stopped with an authenticated `POST /api/admin/shutdown` request.
 
 ---
 
@@ -42,7 +68,7 @@ The repository is divided into four main projects:
 ### 1. [CommonHosting](src/CommonHosting)
 Provides modular building blocks and implementation examples:
 
-* **[Logging](src/CommonHosting//Sources/Logging):** Initializes [ZLogger](https://github.com/Cysharp/ZLogger) for zero-allocation structured logging.
+* **[Logging](src/CommonHosting/Sources/Logging):** Initializes [ZLogger](https://github.com/Cysharp/ZLogger) for zero-allocation structured logging.
 * **[Configuration](src/CommonHosting/Sources/Configuration):** Helpers to resolve variable placeholders and decrypt secrets retrieved from a vault.
 * **[EntityFramework](src/CommonHosting/Sources/EntityFramework):** Basic [Entity Framework Core](https://learn.microsoft.com/en-us/ef/core/) setup using a local [SQLite](https://learn.microsoft.com/en-us/ef/core/get-started/overview/first-app?tabs=netcore-cli) database file to manage users.
 * **[HostedServices](src/CommonHosting/Sources/HostedServices):** Sample background services integrated into the host lifecycle.
