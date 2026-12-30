@@ -1,0 +1,84 @@
+name: .NET CI
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+
+env:
+  DOTNET_NOLOGO: 1
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build/test (${{ matrix.solution.id }} / ${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+        solution:
+          - id: libraries
+            path: Libraries/Libraries.slnx
+          - id: channels
+            path: Channels/Channels.slnx
+          - id: hosting
+            path: Hosting/Hosting.slnx
+          - id: logging
+            path: Logging/Logging.slnx
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Restore
+        run: dotnet restore "${{ matrix.solution.path }}"
+
+      - name: Build
+        run: dotnet build --configuration Release --no-restore "${{ matrix.solution.path }}"
+
+      - name: Test
+        run: dotnet test --configuration Release --no-build "${{ matrix.solution.path }}" --verbosity normal --logger trx --results-directory TestResults
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.solution.id }}-${{ matrix.os }}
+          path: TestResults/**/*.trx
+          if-no-files-found: warn
+
+  pack:
+    name: Pack (artifacts)
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Pack libraries
+        run: dotnet pack Libraries/Libraries.slnx --configuration Release -p:IncludeSymbols=true -p:SymbolPackageFormat=snupkg -o ./artifacts
+
+      - name: Upload NuGet artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: libraries-nuget
+          path: ./artifacts/*.nupkg
+          if-no-files-found: error

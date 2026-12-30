@@ -10,13 +10,17 @@
   <PropertyGroup>
     <Authors>Jean-Michel Brissiaud</Authors>
     <Copyright>Copyright © $([System.DateTime]::Now.Year)</Copyright>
-	  <PackageLicenseExpression>Hippocratic-3.0</PackageLicenseExpression>
+	  <PackageLicenseFile>LICENSE</PackageLicenseFile>
 	  <RepositoryType>git</RepositoryType>
     <RepositoryUrl>https://github.com/jmbrissiaud/CSharpTutorials</RepositoryUrl>
   </PropertyGroup>
 
   <ItemGroup Condition="Exists('Sources')">
     <Folder Include="Sources" NamespaceProvider="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)LICENSE" Pack="true" PackagePath="\" />
   </ItemGroup>
 
   <PropertyGroup>
