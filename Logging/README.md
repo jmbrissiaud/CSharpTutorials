@@ -22,7 +22,7 @@ dotnet run --project Logging/src/ZLoggerExamples/ZLoggerExamples.csproj
 Run the benchmarks:
 
 ```shell
-dotnet run -c Release --project Logging/benchmarks/ZLoggerBenchs/ZLoggerBenchs.csproj
+dotnet run -c Release --project Logging/benchmarks/ZLoggerExamples.Benchs/ZLoggerExamples.Benchs.csproj
 ```
 
 Key files:
@@ -30,4 +30,4 @@ Key files:
 - `Logging/src/ZLoggerExamples/Sources/Program.cs`: provider setup and example calls.
 - `MelLoggerTemplates.cs`: Microsoft.Extensions.Logging source-generated templates.
 - `ZLoggerTemplates.cs`: ZLogger source-generated templates.
-- `LoggingJoinBenchmarks.cs`: join formatter and source-generated logging comparisons.
+- `Logging/benchmarks/ZLoggerExamples.Benchs/Sources/LoggingJoinBenchmarks.cs`: join formatter and source-generated logging comparisons.

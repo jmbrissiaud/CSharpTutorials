@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/CommonHosting/CommonHosting.csproj" />
+  </ItemGroup>
+
+</Project>
