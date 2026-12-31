@@ -189,8 +189,14 @@ public class Utf8JoinTests
         var customObj = new CustomNonSpanObject("café");
         var guid = Guid.Parse("11111111-2222-3333-4444-555555555555");
         var date = new DateTime(2026, 12, 12, 0, 0, 0, DateTimeKind.Utc);
+        var frenchCulture = CultureInfo.GetCultureInfo("fr-FR");
         string expectedDecimal = 12.5d.ToString(CultureInfo.CurrentCulture);
         string expectedDate = date.ToString(CultureInfo.CurrentCulture);
+        string expectedFrenchDecimal = 12.5d.ToString(frenchCulture);
+        string expectedFrenchDate = date.ToString(frenchCulture);
+
+        string Expected(string decimalValue, string dateValue)
+            => $"custom | 42 | 1234567890123 | {decimalValue} | True | {guid} | {dateValue} |  | café |  | ";
 
         object?[] mixed =
         [
@@ -209,14 +215,15 @@ public class Utf8JoinTests
 
         var formatter = Utf8Join.Join(mixed, " | ");
         string formatted = FormatToUtf8String(formatter);
-        string expected = $"custom | 42 | 1234567890123 | {expectedDecimal} | True | 11111111-2222-3333-4444-555555555555 | {expectedDate} |  | café |  | ";
+        string expected = Expected(expectedDecimal, expectedDate);
+        string expectedFrench = Expected(expectedFrenchDecimal, expectedFrenchDate);
 
         Assert.Multiple(() =>
         {
             Assert.That(formatter, Is.TypeOf<Utf8ObjectJoinFormatter>());
             Assert.That(formatted, Is.EqualTo(expected));
             Assert.That(formatter.ToString(), Is.EqualTo(expected));
-            Assert.That(formatter.ToString(null, CultureInfo.GetCultureInfo("fr-FR")), Is.EqualTo(expected));
+            Assert.That(formatter.ToString(null, frenchCulture), Is.EqualTo(expectedFrench));
         });
     }
 

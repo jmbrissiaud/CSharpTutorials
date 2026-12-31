@@ -6,6 +6,9 @@
 
   <Project Path="../Libraries/src/Toolbox/Toolbox.csproj" />
   <Project Path="src/CommonHosting/CommonHosting.csproj" />
-  <Project Path="src/ServerWebApplication/ServerWebApplication.csproj" />
   <Project Path="src/ServerHostApplication/ServerHostApplication.csproj" />
+  <Project Path="src/ServerWebApplication/ServerWebApplication.csproj" />
+  <Project Path="tests/CommonHosting.Tests/CommonHosting.Tests.csproj" />
+  <Project Path="tests/ServerHostApplication.Tests/ServerHostApplication.Tests.csproj" />
+  <Project Path="tests/ServerWebApplication.Tests/ServerWebApplication.Tests.csproj" />
 </Solution>
