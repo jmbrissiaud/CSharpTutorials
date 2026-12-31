@@ -25,7 +25,7 @@ public class FileVaultSecretResolver : IVaultSecretResolver
         var vaultOptions = options.Value;
         if (string.IsNullOrWhiteSpace(vaultOptions.BackupFilePath))
             throw new ArgumentNullException(nameof(vaultOptions.BackupFilePath));
-            
+
         this.logger = logger;
         this.filePath = vaultOptions.BackupFilePath;
         // Create a unique "purpose" for this component to isolate encryption
@@ -51,8 +51,8 @@ public class FileVaultSecretResolver : IVaultSecretResolver
                         // Cross-platform decryption managed by ASP.NET Core Data Protection
                         byte[] decryptedBytes = protector.Unprotect(encryptedBytes);
                         string jsonContent = global::System.Text.Encoding.UTF8.GetString(decryptedBytes);
-                        
-                        secrets = JsonSerializer.Deserialize<Dictionary<string, string>>(jsonContent) 
+
+                        secrets = JsonSerializer.Deserialize<Dictionary<string, string>>(jsonContent)
                                    ?? new Dictionary<string, string>();
                     }
                     catch (Exception ex)

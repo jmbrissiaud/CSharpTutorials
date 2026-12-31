@@ -13,8 +13,8 @@ public class CachedVaultSecretResolver : IVaultSecretResolver
 
 
     public CachedVaultSecretResolver(
-        IVaultSecretResolver main, 
-        FileVaultSecretResolver localCopy, 
+        IVaultSecretResolver main,
+        FileVaultSecretResolver localCopy,
         ILogger<CachedVaultSecretResolver>? logger = null)
     {
         this.mainResolver = main ?? throw new ArgumentNullException(nameof(main));
@@ -57,7 +57,7 @@ public class CachedVaultSecretResolver : IVaultSecretResolver
 
         // 3. If the master failed (or did not find the key), look in the local backup cache
         logger?.LogInformation("Looking for key '{VaultKey}' in the local cache/backup copy.", vaultKey);
-        
+
         return await localCopyResolver.ResolveSecretAsync(vaultKey, cancellationToken);
     }
 }

@@ -26,7 +26,7 @@ public class ProxyLoggerTests
 
         Assert.That(sut.IsEnabled(LogLevel.Warning), Is.True);
         Assert.That(sut.IsEnabled(LogLevel.Debug), Is.False);
-        
+
         initialLogger.Received(1).IsEnabled(LogLevel.Warning);
         initialLogger.Received(1).IsEnabled(LogLevel.Debug);
     }
@@ -71,7 +71,7 @@ public class ProxyLoggerTests
     {
         var newLogger = Substitute.For<ILogger<ProxyLoggerTests>>();
         newLogger.IsEnabled(LogLevel.Information).Returns(true);
-        
+
         var logLevel = LogLevel.Information;
         var eventId = new EventId(1);
         const string state = "SwitchedMessage";

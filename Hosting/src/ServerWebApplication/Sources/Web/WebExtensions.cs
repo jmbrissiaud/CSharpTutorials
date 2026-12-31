@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -22,7 +22,7 @@ public static class WebExtensions
                 });
             });
         }
-        
+
         return builder;
     }
 
@@ -30,9 +30,9 @@ public static class WebExtensions
     {
         using var rsa = RSA.Create(2048);
         var request = new CertificateRequest(
-            "CN=localhost", 
-            rsa, 
-            HashAlgorithmName.SHA256, 
+            "CN=localhost",
+            rsa,
+            HashAlgorithmName.SHA256,
             RSASignaturePadding.Pkcs1
         );
 
@@ -41,7 +41,7 @@ public static class WebExtensions
 
         request.CertificateExtensions.Add(
             new X509KeyUsageExtension(
-                X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, 
+                X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment,
                 true));
 
         request.CertificateExtensions.Add(
@@ -64,8 +64,8 @@ public static class WebExtensions
         var pfxBytes = tempCertificate.Export(X509ContentType.Pfx, pfxPassword);
 
         var kestrelCertificate = X509CertificateLoader.LoadPkcs12(
-            pfxBytes, 
-            pfxPassword, 
+            pfxBytes,
+            pfxPassword,
             X509KeyStorageFlags.PersistKeySet | X509KeyStorageFlags.Exportable
         );
 

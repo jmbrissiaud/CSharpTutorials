@@ -88,7 +88,7 @@ public class AppGrpcService : AppService.AppServiceBase
     public override async Task<UsersResponse> GetUsers(EmptyRequest request, ServerCallContext context)
     {
         var usersFromDb = await dbContext.Users
-            .Select(u => new 
+            .Select(u => new
             {
                 u.Id,
                 u.Username,

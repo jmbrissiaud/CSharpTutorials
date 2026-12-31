@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
 using System.Security.Claims;
@@ -101,16 +101,16 @@ public static class EndpointsExtensions
         app.MapGet("/api/status", (ILogger<Program> logger, IConfiguration config) =>
         {
             logger.LogInformation("The /api/status route was called.");
-            
+
             // Direct read of a configuration value
             var appName = config["AppSettings:AppName"] ?? "My .NET Application";
-            
+
             return Results.Ok(new
-            { 
-                status = "Healthy", 
+            {
+                status = "Healthy",
                 application = appName,
                 environment = app.Environment.EnvironmentName,
-                timestamp = DateTime.UtcNow 
+                timestamp = DateTime.UtcNow
             });
         });
 

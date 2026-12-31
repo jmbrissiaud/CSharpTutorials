@@ -13,9 +13,9 @@ namespace Mis.CommonHosting.EntityFramework;
 
 public static class EntityFrameworkExtensions
 {
-        public static IHostApplicationBuilder AddEntityFrameworkInternal(this IHostApplicationBuilder builder)
+    public static IHostApplicationBuilder AddEntityFrameworkInternal(this IHostApplicationBuilder builder)
     {
-        var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") 
+        var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
                        ?? "Data Source=app.db";
 
         builder.Services.AddDbContext<AppDbContext>(options =>

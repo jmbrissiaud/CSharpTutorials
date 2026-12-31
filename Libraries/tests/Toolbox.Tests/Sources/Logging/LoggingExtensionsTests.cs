@@ -55,7 +55,7 @@ public class LoggingExtensionsTests
     {
         var services = new ServiceCollection();
         var loggingBuilder = Substitute.For<ILoggingBuilder>();
-        
+
         loggingBuilder.Services.Returns(services);
 
         var innerLoggerFactory = Substitute.For<ILoggerFactory>();
@@ -66,7 +66,7 @@ public class LoggingExtensionsTests
 
         var serviceDescriptor = services.SingleOrDefault(d => d.ServiceType == typeof(ILoggerProvider));
         Assert.That(serviceDescriptor, Is.Not.Null);
-        
+
         Assert.That(serviceDescriptor!.Lifetime, Is.EqualTo(ServiceLifetime.Singleton));
 
         var provider = serviceDescriptor.ImplementationFactory!(Substitute.For<IServiceProvider>());

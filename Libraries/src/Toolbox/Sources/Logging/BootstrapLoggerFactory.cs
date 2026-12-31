@@ -11,7 +11,7 @@ public static class BootstrapLoggerFactory
         return LoggerFactory.Create(logging =>
         {
             logging.ClearProviders();
-            
+
             // On Windows, use event viewer
             if (OperatingSystem.IsWindows())
             {
@@ -20,7 +20,7 @@ public static class BootstrapLoggerFactory
             else
             {
                 // On linux and macOS, use console logging
-                logging.AddConsole(); 
+                logging.AddConsole();
             }
         });
     }

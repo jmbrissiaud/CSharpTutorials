@@ -14,16 +14,16 @@ public static class ProgramHelper
         AppDomain.CurrentDomain.UnhandledException += (sender, eventArgs) =>
         {
             var exception = eventArgs.ExceptionObject as Exception;
-            
+
             // On utilise le logger disponible (bootstrap ou principal)
-            proxyLogger.LogCritical(exception, 
-                "Unhandled exception detected in AppDomain. The process will terminate (IsTerminating: {IsTerminating})", 
+            proxyLogger.LogCritical(exception,
+                "Unhandled exception detected in AppDomain. The process will terminate (IsTerminating: {IsTerminating})",
                 eventArgs.IsTerminating);
         };
         TaskScheduler.UnobservedTaskException += (sender, eventArgs) =>
         {
             proxyLogger.LogError(eventArgs.Exception, "Unobserved task exception detected. The process may terminate depending on the .NET policy.");
-            
+
             // Marks the exception as observed to prevent it from crashing the entire process (depending on .NET policy)
             eventArgs.SetObserved();
         };
@@ -31,9 +31,9 @@ public static class ProgramHelper
 
     public static string ToFormattedString(JsonObject hierarchicalJson)
     {
-        return JsonSerializer.Serialize(hierarchicalJson, new JsonSerializerOptions 
-        { 
-            WriteIndented = true 
+        return JsonSerializer.Serialize(hierarchicalJson, new JsonSerializerOptions
+        {
+            WriteIndented = true
         });
     }
 }

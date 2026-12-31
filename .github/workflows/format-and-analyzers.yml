@@ -1,0 +1,62 @@
+name: Format & Static Analysis
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - "**/*.cs"
+      - "**/*.csproj"
+      - "**/*.props"
+      - "**/*.slnx"
+      - ".github/workflows/format-and-analyzers.yml"
+      - ".editorconfig"
+      - "global.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: format-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Restore solution packages
+        run: |
+          failed=0
+          for solution in \
+            Libraries/Libraries.slnx \
+            Channels/Channels.slnx \
+            Hosting/Hosting.slnx \
+            Logging/Logging.slnx
+          do
+            if ! dotnet restore "$solution"; then
+              failed=1
+            fi
+          done
+          exit "$failed"
+
+      - name: Verify formatting (no changes)
+        run: |
+          failed=0
+          for solution in \
+            Libraries/Libraries.slnx \
+            Channels/Channels.slnx \
+            Hosting/Hosting.slnx \
+            Logging/Logging.slnx
+          do
+            if ! dotnet format "$solution" --verify-no-changes --verbosity diagnostic; then
+              failed=1
+            fi
+          done
+          exit "$failed"

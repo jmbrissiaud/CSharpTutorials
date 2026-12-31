@@ -104,7 +104,7 @@ public class Program
             builder.Services.AddEndpointsApiExplorer();
             builder.Services.AddOpenApiInternal();
 
-             builder.Services.AddEndPointsInternal();
+            builder.Services.AddEndPointsInternal();
             builder.AddGrpcInternal();
 
             // Register client side authentication used by below services

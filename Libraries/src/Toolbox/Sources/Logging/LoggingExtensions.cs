@@ -8,15 +8,15 @@ namespace Mis.Logging;
 public static class LoggingExtensions
 {
     public static ILoggingBuilder AddLoggerFactory(
-        this ILoggingBuilder builder, 
+        this ILoggingBuilder builder,
         ILoggerFactory innerLoggerFactory)
     {
         builder.Services.AddSingleton<ILoggerProvider>(
             _ => new LoggerFactoryProvider(innerLoggerFactory));
-        
+
         return builder;
     }
-    
+
     public static void AddFilterWithMultipleProviders<TProvider>(this ILoggingBuilder builder,
         string categoryKey,
         LogLevel logLevel,
@@ -24,7 +24,7 @@ public static class LoggingExtensions
         where TProvider : ILoggerProvider
     {
         ArgumentNullException.ThrowIfNull(builder);
-        
+
         builder.AddFilter<TProvider>(category: categoryKey, logLevel);
         builder.AddFilter<TProvider>(category: null, LogLevel.None);
         if (suppressFromOtherProviders)
