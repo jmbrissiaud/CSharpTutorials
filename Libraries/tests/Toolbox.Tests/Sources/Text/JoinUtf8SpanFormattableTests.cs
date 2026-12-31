@@ -531,9 +531,12 @@ public class Utf8JoinTests
         Assert.Multiple(() =>
         {
             Assert.That(Utf8Join.Join(Array.Empty<int>(), ", ").ToString(), Is.EqualTo(string.Empty));
+            Assert.That(Utf8Join.Join((int[]?)null, ", ").ToString(), Is.EqualTo(string.Empty));
             Assert.That(Utf8Join.Join((IEnumerable<int>?)null, ", ").ToString(), Is.EqualTo(string.Empty));
             Assert.That(Utf8Join.Join(new List<int>(), "-").ToString(), Is.EqualTo(string.Empty));
-            Assert.That(Utf8Join.Join((IEnumerable<object?>?)null, ", ").ToString(), Is.EqualTo(string.Empty));
+            Assert.That(Utf8Join.Join((List<int>?)null, "-").ToString(), Is.EqualTo(string.Empty));
+            IEnumerable<object?>? nullEnumerable = null;
+            Assert.That(Utf8Join.Join(nullEnumerable, ", ").ToString(), Is.EqualTo(string.Empty));
         });
     }
 
