@@ -59,6 +59,90 @@ jobs:
           path: TestResults/**/*.trx
           if-no-files-found: warn
 
+  test-report:
+    name: Test report
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download test results
+        uses: actions/download-artifact@v7
+        with:
+          pattern: test-results-*
+          path: test-results
+
+      - name: Publish test summary
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $summary = [System.Collections.Generic.List[string]]::new()
+          $summary.Add('## Test results')
+
+          $trxFiles = @()
+          if (Test-Path 'test-results') {
+            $trxFiles = @(Get-ChildItem -Path 'test-results' -Filter '*.trx' -Recurse -File)
+          }
+
+          if ($trxFiles.Count -eq 0) {
+            $summary.Add('_No TRX result files were found in the uploaded artifacts._')
+            $summary | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+            Write-Warning 'No TRX result files were found in the uploaded artifacts.'
+            exit 0
+          }
+
+          $summary.Add('| Solution / OS | Test assembly | Total | Passed | Failed | Not executed |')
+          $summary.Add('| --- | --- | ---: | ---: | ---: | ---: |')
+          $failures = [System.Collections.Generic.List[string]]::new()
+          $totalTests = 0
+          $totalPassed = 0
+          $totalFailed = 0
+          $totalNotExecuted = 0
+
+          foreach ($file in ($trxFiles | Sort-Object FullName)) {
+            [xml]$trx = Get-Content -Raw -LiteralPath $file.FullName
+            $counters = $trx.SelectSingleNode("//*[local-name()='Counters']")
+            if (-not $counters) {
+              throw "No test counters found in TRX file: $($file.FullName)"
+            }
+
+            $suiteDirectory = $file.Directory
+            while ($suiteDirectory -and $suiteDirectory.Name -notlike 'test-results-*') {
+              $suiteDirectory = $suiteDirectory.Parent
+            }
+            $suite = if ($suiteDirectory) { $suiteDirectory.Name -replace '^test-results-', '' } else { 'unknown' }
+            $total = [int]$counters.GetAttribute('total')
+            $passed = [int]$counters.GetAttribute('passed')
+            $failed = [int]$counters.GetAttribute('failed')
+            $notExecuted = [int]$counters.GetAttribute('notExecuted')
+
+            $totalTests += $total
+            $totalPassed += $passed
+            $totalFailed += $failed
+            $totalNotExecuted += $notExecuted
+            $summary.Add("| $suite | $($file.BaseName) | $total | $passed | $failed | $notExecuted |")
+
+            foreach ($test in @($trx.SelectNodes("//*[local-name()='UnitTestResult' and @outcome='Failed']"))) {
+              $testName = $test.GetAttribute('testName') -replace '[`|]', ' '
+              $messageNode = $test.SelectSingleNode("./*[local-name()='Output']/*[local-name()='ErrorInfo']/*[local-name()='Message']")
+              $message = if ($messageNode) { $messageNode.InnerText -replace '\s+', ' ' } else { 'No failure message provided.' }
+              $failures.Add("- $suite / $testName - $message")
+            }
+          }
+
+          $summary.Add('')
+          $summary.Add("**Total:** $totalTests tests | **Passed:** $totalPassed | **Failed:** $totalFailed | **Not executed:** $totalNotExecuted")
+
+          if ($failures.Count -gt 0) {
+            $summary.Add('')
+            $summary.Add('### Failed tests')
+            foreach ($failure in $failures) {
+              $summary.Add($failure)
+            }
+          }
+
+          $summary | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+
   pack:
     name: Pack (artifacts)
     needs: test

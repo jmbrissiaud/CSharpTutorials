@@ -1,0 +1,31 @@
+name: Docs & Links Check
+
+on:
+  pull_request:
+    branches: [ main ]
+  schedule:
+    - cron: "0 6 * * 1" # Lundi 06:00 UTC (détection des liens morts dans le temps)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check required documentation exists
+        run: |
+          test -f README.md
+          test -f LICENSE
+          test -f Libraries/README.md
+          test -f Channels/README.md
+          test -f Hosting/README.md
+          test -f Logging/README.md
+
+      - name: Check Markdown links
+        uses: lycheeverse/lychee-action@v2
+        with:
+          args: --verbose --no-progress --accept 200,206,429 './**/*.md'
