@@ -203,7 +203,7 @@ public class Program
         string[] dishes = [DishNames.SteakFrites, DishNames.RisottoTruffe, DishNames.Cabillaud, DishNames.BurgerMaison];
         for (var i = 0; i < dishes.Length; ++i)
         {
-            await dining.SubmitOrderAsync(CreateOrder($"ORD-{i+1:000}", i+1, dishes[i]), ct);
+            await dining.SubmitOrderAsync(CreateOrder($"ORD-{i + 1:000}", i + 1, dishes[i]), ct);
         }
 
         // 2. Cancel an active order while queued or early in preparation.

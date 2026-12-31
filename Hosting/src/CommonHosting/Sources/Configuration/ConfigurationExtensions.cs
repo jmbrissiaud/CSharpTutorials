@@ -81,7 +81,7 @@ public static class ConfigurationExtensions
         await configuration.ResolveAllSecretsAsync(mappers, cancellationToken);
     }
 
-    public static async Task ResolveAllSecretsAsync(this IConfiguration configuration, 
+    public static async Task ResolveAllSecretsAsync(this IConfiguration configuration,
         PatternMapper[] mappers,
         CancellationToken cancellationToken = default)
     {
@@ -89,7 +89,7 @@ public static class ConfigurationExtensions
     }
 
     private static async Task WalkSectionAsync(
-        IConfiguration configuration, 
+        IConfiguration configuration,
         PatternMapper[] mappers,
         CancellationToken cancellationToken = default)
     {

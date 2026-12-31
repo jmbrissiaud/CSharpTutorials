@@ -19,12 +19,12 @@ public class ProxyLogger<T> : ILogger<T>
         Volatile.Write(ref currentLogger, newLogger);
     }
 
-    public IDisposable? BeginScope<TState>(TState state) where TState : notnull 
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull
         => Volatile.Read(ref currentLogger).BeginScope(state);
 
-    public bool IsEnabled(LogLevel logLevel) 
+    public bool IsEnabled(LogLevel logLevel)
         => Volatile.Read(ref currentLogger).IsEnabled(logLevel);
 
-    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) 
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         => Volatile.Read(ref currentLogger).Log(logLevel, eventId, state, exception, formatter);
 }

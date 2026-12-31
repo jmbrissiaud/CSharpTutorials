@@ -15,13 +15,13 @@ public static class AuthorizationExtensions
         serviceCollection.AddAuthorization(options =>
         {
             // Definition of a custom policy
-            options.AddPolicy(AuthorizationPolicies.AdminOnly, policy => 
+            options.AddPolicy(AuthorizationPolicies.AdminOnly, policy =>
                 policy.RequireRole(AuthorizationRoles.Admin));
 
-            options.AddPolicy(AuthorizationPolicies.Manager, policy => 
+            options.AddPolicy(AuthorizationPolicies.Manager, policy =>
                 policy.RequireRole(AuthorizationRoles.Manager, AuthorizationRoles.Admin));
 
-            options.AddPolicy(AuthorizationPolicies.User, policy => 
+            options.AddPolicy(AuthorizationPolicies.User, policy =>
                 policy.RequireRole(AuthorizationRoles.User, AuthorizationRoles.Admin));
 
             options.AddPolicy(AuthorizationPolicies.AtMost25, policy =>

@@ -104,7 +104,7 @@ public static class ZLoggerBuilderExtensions
         });
         return builder;
     }
-    
+
     /// <param name="filePathSelector">DateTimeOffset is date of file open time(UTC), int is number sequence.</param>
     /// <param name="rollInterval">Interval to automatically rotate files</param>
     public static ILoggingBuilder AddZLoggerRollingFile<T>(this ILoggingBuilder builder, Func<DateTimeOffset, int, string> filePathSelector, RollingInterval rollInterval)
@@ -115,7 +115,7 @@ public static class ZLoggerBuilderExtensions
             o.RollingInterval = rollInterval;
             o.RollingSizeKB = int.MaxValue;
         });
-    
+
 
     /// <param name="filePathSelector">DateTimeOffset is date of file open time(UTC), int is number sequence.</param>
     /// <param name="rollSizeKB">Limit size of single file.</param>
@@ -127,7 +127,7 @@ public static class ZLoggerBuilderExtensions
             o.RollingInterval = RollingInterval.Infinite;
             o.RollingSizeKB = rollSizeKB;
         });
-    
+
     /// <param name="filePathSelector">DateTimeOffset is date of file open time(UTC), int is number sequence.</param>
     /// <param name="rollInterval">Interval to automatically rotate files</param>
     /// <param name="rollSizeKB">Limit size of single file.</param>

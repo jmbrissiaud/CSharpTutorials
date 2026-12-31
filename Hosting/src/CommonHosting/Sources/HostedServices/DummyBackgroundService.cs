@@ -30,9 +30,9 @@ public class DummyBackgroundService : BackgroundService, IAsyncDisposable
         ILogger<DummyBackgroundService> logger)
     {
         this.logger = logger;
-        this.httpClientFactory = httpClientFactory; 
-        this.grpcClient = grpcClient; 
-   }
+        this.httpClientFactory = httpClientFactory;
+        this.grpcClient = grpcClient;
+    }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

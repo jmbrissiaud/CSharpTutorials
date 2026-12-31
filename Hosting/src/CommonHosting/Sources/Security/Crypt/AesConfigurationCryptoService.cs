@@ -13,14 +13,14 @@ public class AesConfigurationCryptoService : IConfigurationCryptoService
     public AesConfigurationCryptoService(IOptions<AesEncryptionOptions> options)
     {
         var base64Key = options.Value.Key;
-        
+
         if (string.IsNullOrWhiteSpace(base64Key))
         {
             throw new InvalidOperationException("The AES encryption/decryption key is missing from the configuration.");
         }
 
         key = Convert.FromBase64String(base64Key);
-        
+
         if (key.Length != 32 && key.Length != 16 && key.Length != 24)
         {
             throw new ArgumentException("The AES key length must be 128, 192, or 256 bits.");
@@ -38,7 +38,7 @@ public class AesConfigurationCryptoService : IConfigurationCryptoService
 
         using var encryptor = aes.CreateEncryptor(aes.Key, aes.IV);
         using var ms = new MemoryStream();
-        
+
         // Prefix the stream with the IV (16 bytes)
         ms.Write(aes.IV, 0, aes.IV.Length);
 

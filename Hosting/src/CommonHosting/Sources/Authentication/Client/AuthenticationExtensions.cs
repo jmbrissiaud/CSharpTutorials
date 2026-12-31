@@ -36,7 +36,7 @@ public static class AuthenticationExtensions
             var provider = sp.GetRequiredService<ITokenProvider>();
             return new BearerTokenDelegatingHandler(provider, scope: tokenRequiredScope);
         });
-        
+
         return services;
     }
 }

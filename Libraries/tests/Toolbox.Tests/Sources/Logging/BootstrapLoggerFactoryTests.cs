@@ -16,7 +16,7 @@ public class BootstrapLoggerFactoryTests
         var logger = loggerFactory.CreateLogger<BootstrapLoggerFactoryTests>();
         Assert.That(logger, Is.Not.Null);
 
-        Assert.DoesNotThrow(() => 
+        Assert.DoesNotThrow(() =>
         {
             logger.LogInformation("Test de message de bootstrap.");
         });

@@ -33,7 +33,7 @@ public class HttpVaultSecretResolver : IVaultSecretResolver
             string jsonContent;
 
             // Supports both HTTP(S) URLs and local file paths
-            if (sourceUrlOrPath.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || 
+            if (sourceUrlOrPath.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
                 sourceUrlOrPath.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             {
                 jsonContent = await httpClient.GetStringAsync(sourceUrlOrPath, cancellationToken);

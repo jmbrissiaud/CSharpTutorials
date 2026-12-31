@@ -17,7 +17,7 @@ public static class ZLoggerExtensions
                 options.CaptureThreadInfo = true;
                 options.UsePlainTextFormatter(formatter =>
                 {
-                    formatter.SetPrefixFormatter($"{0:local-longdate} {1:short} {2}{3:X4} {4} - ", (in MessageTemplate template, in LogInfo info) => template.Format(info.Timestamp, info.LogLevel, info.ThreadInfo.IsThreadPoolThread ? "T" : "M", info.ThreadInfo.ThreadId,  info.Category));
+                    formatter.SetPrefixFormatter($"{0:local-longdate} {1:short} {2}{3:X4} {4} - ", (in MessageTemplate template, in LogInfo info) => template.Format(info.Timestamp, info.LogLevel, info.ThreadInfo.IsThreadPoolThread ? "T" : "M", info.ThreadInfo.ThreadId, info.Category));
                 });
             });
         }
@@ -28,7 +28,7 @@ public static class ZLoggerExtensions
             options.CaptureThreadInfo = true;
             options.UsePlainTextFormatter(formatter =>
             {
-                formatter.SetPrefixFormatter($"{0:local-longdate} {1:short} {2}{3:X4} {4} - ", (in MessageTemplate template, in LogInfo info) => template.Format(info.Timestamp, info.LogLevel, info.ThreadInfo.IsThreadPoolThread ? "T" : "M", info.ThreadInfo.ThreadId,  info.Category));
+                formatter.SetPrefixFormatter($"{0:local-longdate} {1:short} {2}{3:X4} {4} - ", (in MessageTemplate template, in LogInfo info) => template.Format(info.Timestamp, info.LogLevel, info.ThreadInfo.IsThreadPoolThread ? "T" : "M", info.ThreadInfo.ThreadId, info.Category));
             });
         });
 

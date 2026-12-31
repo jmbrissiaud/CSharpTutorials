@@ -10,8 +10,8 @@ using SensitivePredicateFunc = Func<IConfiguration /*configuration*/, string /*c
 
 public static class ConfigurationSourceTracker
 {
-    private static readonly string[] SensitiveKeywords = new[] 
-    { 
+    private static readonly string[] SensitiveKeywords = new[]
+    {
         "password", "secret", "key", "token", "pwd",
         "credential", "private", "certificate", "authorization"
     };
@@ -98,7 +98,7 @@ public static class ConfigurationSourceTracker
     private static IEnumerable<string> GetKeys(IConfigurationProvider provider, string? parentPath)
     {
         return provider.GetChildKeys(Enumerable.Empty<string>(), parentPath)
-            .SelectMany(key => 
+            .SelectMany(key =>
             {
                 string path = parentPath == null ? key : $"{parentPath}:{key}";
                 return new[] { path }.Concat(GetKeys(provider, path));
