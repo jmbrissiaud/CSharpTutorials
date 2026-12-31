@@ -12,7 +12,7 @@ namespace Mis.Text;
 
 public static class Utf8Join
 {
-    public static Utf8ArrayJoinFormatter<T> Join<T>(T[] items, string separator = ", ")
+    public static Utf8ArrayJoinFormatter<T> Join<T>(T[]? items, string separator = ", ")
         where T : IUtf8SpanFormattable
         => new(items, separator);
 
@@ -24,10 +24,10 @@ public static class Utf8Join
         where T : IUtf8SpanFormattable?
         => new(items, separator);
 
-    public static Utf8ObjectJoinFormatter Join(IEnumerable<object?> items, string separator = ", ")
+    public static Utf8ObjectJoinFormatter Join(IEnumerable<object?>? items, string separator = ", ")
         => new(items, separator);
 
-    public static Utf8ListJoinFormatter<T> Join<T>(List<T> items, string separator = ", ")
+    public static Utf8ListJoinFormatter<T> Join<T>(List<T>? items, string separator = ", ")
         where T : IUtf8SpanFormattable
         => new(items, separator);
 }
@@ -375,9 +375,9 @@ public readonly struct Utf8ArrayJoinFormatter<T> : IUtf8SpanFormattable
     private readonly T[] items;
     private readonly byte[] sep;
 
-    public Utf8ArrayJoinFormatter(T[] items, string separator = ", ")
+    public Utf8ArrayJoinFormatter(T[]? items, string separator = ", ")
     {
-        this.items = items;
+        this.items = items ?? Array.Empty<T>();
         sep = Encoding.UTF8.GetBytes(separator ?? string.Empty);
     }
 
@@ -428,7 +428,7 @@ public readonly struct Utf8ObjectJoinFormatter : IUtf8SpanFormattable
     private readonly byte[] sepBytes;
     private readonly string sepStr;
 
-    public Utf8ObjectJoinFormatter(IEnumerable<object?> items, string separator = ", ")
+    public Utf8ObjectJoinFormatter(IEnumerable<object?>? items, string separator = ", ")
     {
         this.items = items ?? Array.Empty<object?>();
         sepStr = separator ?? string.Empty;
@@ -480,11 +480,11 @@ public readonly struct Utf8ObjectJoinFormatter : IUtf8SpanFormattable
 public readonly struct Utf8ListJoinFormatter<T> : IUtf8SpanFormattable
     where T : IUtf8SpanFormattable
 {
-    private readonly List<T> items;
+    private readonly List<T>? items;
     private readonly byte[] sepBytes;
     private readonly string sepStr;
 
-    public Utf8ListJoinFormatter(List<T> items, string separator = ", ")
+    public Utf8ListJoinFormatter(List<T>? items, string separator = ", ")
     {
         this.items = items;
         sepStr = separator ?? string.Empty;
