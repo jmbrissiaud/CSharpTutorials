@@ -1,0 +1,188 @@
+name: Packages Report
+
+on:
+  schedule:
+    - cron: "0 7 * * 1" # Lundi 07:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Generate NuGet metadata report
+        id: report
+        shell: pwsh
+        env:
+          PACKAGES_FILE: Directory.Packages.props
+        run: |
+          if (-not (Test-Path $env:PACKAGES_FILE)) {
+            Write-Error "Missing $env:PACKAGES_FILE"
+            exit 1
+          }
+
+          [xml]$props = Get-Content $env:PACKAGES_FILE
+
+          $properties = @{}
+          foreach ($group in $props.Project.PropertyGroup) {
+            foreach ($property in $group.ChildNodes) {
+              if ($property.NodeType -eq [System.Xml.XmlNodeType]::Element) {
+                $properties[$property.Name] = $property.InnerText
+              }
+            }
+          }
+
+          function Expand-MsBuildProperty {
+            param([string]$Value)
+
+            $changed = $true
+            $previous = $Value
+            while ($changed) {
+              $changed = $false
+              $next = [regex]::Replace(
+                $previous,
+                '\$\((?<Name>[A-Za-z_][A-Za-z0-9_.-]*)\)',
+                {
+                  param($match)
+                  $name = $match.Groups['Name'].Value
+                  if ($properties.ContainsKey($name)) {
+                    $changed = $true
+                    return $properties[$name]
+                  }
+                  return $match.Value
+                }
+              )
+              $previous = $next
+            }
+
+            return $previous
+          }
+
+          $entries = $props.Project.ItemGroup.PackageVersion | Where-Object { $_ -ne $null }
+
+          $reportRows = New-Object System.Collections.Generic.List[object]
+
+          foreach ($pkg in $entries) {
+            $id = $pkg.Include
+            $ver = Expand-MsBuildProperty ([string]$pkg.Version)
+            if ([string]::IsNullOrWhiteSpace($id) -or [string]::IsNullOrWhiteSpace($ver)) { continue }
+
+            $idLower = $id.ToLowerInvariant()
+            $verLower = $ver.ToLowerInvariant()
+            $url = "https://api.nuget.org/v3/registration5-gz-semver2/$idLower/$verLower.json"
+
+            try {
+              $data = Invoke-RestMethod -Uri $url -TimeoutSec 15
+              $catalogEntry = $data
+              if ($data.catalogEntry) {
+                if ($data.catalogEntry -is [string]) {
+                  $catalogEntry = Invoke-RestMethod -Uri $data.catalogEntry -TimeoutSec 15
+                }
+                elseif ($data.catalogEntry.dependencyGroups) {
+                  $catalogEntry = $data.catalogEntry
+                }
+              }
+
+              $publishedDate = if ($catalogEntry.published) { ([datetime]$catalogEntry.published).ToUniversalTime() } else { $null }
+              $published = if ($publishedDate) { $publishedDate.ToString("yyyy-MM-dd") } else { "n/a" }
+              $tfms = @()
+              if ($catalogEntry.dependencyGroups) {
+                $tfms = $catalogEntry.dependencyGroups |
+                  ForEach-Object { $_.targetFramework } |
+                  Where-Object { $_ } |
+                  Sort-Object -Unique
+              }
+              $tfmText = if ($tfms.Count -gt 0) { ($tfms -join ", ") } else { "n/a" }
+              $sortDate = if ($publishedDate) { $publishedDate.Date } else { [datetime]::MaxValue }
+              $reportRows.Add([pscustomobject]@{
+                SortDate = $sortDate
+                Package = $id
+                Markdown = "| ``$id`` | ``$ver`` | $published | $tfmText |"
+              })
+            }
+            catch {
+              Write-Warning "NuGet lookup failed for '$id' version '$ver': $($_.Exception.Message)"
+              $reportRows.Add([pscustomobject]@{
+                SortDate = [datetime]::MaxValue
+                Package = $id
+                Markdown = "| ``$id`` | ``$ver`` | lookup failed | n/a |"
+              })
+            }
+          }
+
+          $rows = New-Object System.Collections.Generic.List[string]
+          $rows.Add("| Package | Version | Published | Dependency groups (TFM) |")
+          $rows.Add("| :--- | :--- | :--- | :--- |")
+          foreach ($row in $reportRows | Sort-Object -Property SortDate, Package) {
+            $rows.Add($row.Markdown)
+          }
+
+          $markdown = "### NuGet packages report`n`n" + ($rows -join "`n")
+          $markdown | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          $markdown | Out-File -FilePath report.md -Encoding utf8
+
+      - name: Sync report issue
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const title = 'Weekly NuGet packages report';
+            const body = fs.readFileSync('report.md', 'utf8');
+            const labels = [
+              { name: 'dependencies', color: '0366d6', description: 'NuGet dependency updates and metadata' },
+              { name: 'report', color: '5319e7', description: 'Automated repository reports' }
+            ];
+            const { owner, repo } = context.repo;
+
+            const existingLabels = await github.paginate(github.rest.issues.listLabelsForRepo, {
+              owner,
+              repo,
+              per_page: 100
+            });
+            const existingLabelNames = new Set(existingLabels.map(label => label.name.toLowerCase()));
+            for (const label of labels) {
+              if (!existingLabelNames.has(label.name.toLowerCase())) {
+                await github.rest.issues.createLabel({ owner, repo, ...label });
+              }
+            }
+            const labelNames = labels.map(label => label.name);
+
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner,
+              repo,
+              state: 'all',
+              per_page: 100
+            });
+            const matches = issues.filter(issue =>
+              !issue.pull_request && issue.title === title
+            );
+
+            if (matches.length > 1) {
+              throw new Error(`Found multiple issues titled "${title}"; refusing to choose one.`);
+            }
+
+            if (matches.length === 1) {
+              const issue_number = matches[0].number;
+              await github.rest.issues.update({
+                owner,
+                repo,
+                issue_number,
+                body
+              });
+              await github.rest.issues.addLabels({ owner, repo, issue_number, labels: labelNames });
+              core.info(`Updated issue #${issue_number}.`);
+            } else {
+              const issue = await github.rest.issues.create({
+                owner,
+                repo,
+                title,
+                body,
+                labels: labelNames
+              });
+              core.info(`Created issue #${issue.data.number}.`);
+            }
