@@ -17,21 +17,47 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      solutions: ${{ steps.set-matrix.outputs.solutions }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Create solution matrix
+        id: set-matrix
+        shell: pwsh
+        run: |
+          $solutions = Get-Content -Raw .github/solutions.json | ConvertFrom-Json
+          if ($solutions.Count -eq 0) {
+            throw 'No solutions were found in .github/solutions.json.'
+          }
+
+          $matrix = @(
+            foreach ($solution in $solutions) {
+              $path = [string]$solution
+              if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+                throw "Solution file not found: $path"
+              }
+
+              [pscustomobject]@{
+                id = [System.IO.Path]::GetFileNameWithoutExtension($path).ToLowerInvariant()
+                path = $path
+              }
+            }
+          )
+          $json = ConvertTo-Json -InputObject $matrix -Compress
+          "solutions=$json" >> $env:GITHUB_OUTPUT
+
   test:
     name: Build/test (${{ matrix.solution.id }} / ${{ matrix.os }})
+    needs: discover
     strategy:
       fail-fast: false
       matrix:
         os: [ ubuntu-latest, windows-latest ]
-        solution:
-          - id: libraries
-            path: Libraries/Libraries.slnx
-          - id: channels
-            path: Channels/Channels.slnx
-          - id: hosting
-            path: Hosting/Hosting.slnx
-          - id: logging
-            path: Logging/Logging.slnx
+        solution: ${{ fromJSON(needs.discover.outputs.solutions) }}
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -40,7 +66,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 11.0.x
+          global-json-file: global.json
 
       - name: Restore
         run: dotnet restore "${{ matrix.solution.path }}"
@@ -155,7 +181,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 11.0.x
+          global-json-file: global.json
 
       - name: Pack libraries
         run: dotnet pack Libraries/Libraries.slnx --configuration Release -p:IncludeSymbols=true -p:SymbolPackageFormat=snupkg -o ./artifacts
