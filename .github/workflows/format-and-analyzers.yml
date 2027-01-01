@@ -8,6 +8,7 @@ on:
       - "**/*.csproj"
       - "**/*.props"
       - "**/*.slnx"
+      - ".github/solutions.json"
       - ".github/workflows/format-and-analyzers.yml"
       - ".editorconfig"
       - "global.json"
@@ -29,34 +30,38 @@ jobs:
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 11.0.x
+          global-json-file: global.json
 
       - name: Restore solution packages
+        shell: pwsh
         run: |
-          failed=0
-          for solution in \
-            Libraries/Libraries.slnx \
-            Channels/Channels.slnx \
-            Hosting/Hosting.slnx \
-            Logging/Logging.slnx
-          do
-            if ! dotnet restore "$solution"; then
-              failed=1
-            fi
-          done
-          exit "$failed"
+          $solutions = Get-Content -Raw .github/solutions.json | ConvertFrom-Json
+          if ($solutions.Count -eq 0) {
+            throw 'No solutions were found in .github/solutions.json.'
+          }
+
+          $failed = $false
+          foreach ($solution in $solutions) {
+            dotnet restore ([string]$solution)
+            if ($LASTEXITCODE -ne 0) {
+              $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }
 
       - name: Verify formatting (no changes)
+        shell: pwsh
         run: |
-          failed=0
-          for solution in \
-            Libraries/Libraries.slnx \
-            Channels/Channels.slnx \
-            Hosting/Hosting.slnx \
-            Logging/Logging.slnx
-          do
-            if ! dotnet format "$solution" --verify-no-changes --verbosity diagnostic; then
-              failed=1
-            fi
-          done
-          exit "$failed"
+          $solutions = Get-Content -Raw .github/solutions.json | ConvertFrom-Json
+          if ($solutions.Count -eq 0) {
+            throw 'No solutions were found in .github/solutions.json.'
+          }
+
+          $failed = $false
+          foreach ($solution in $solutions) {
+            dotnet format ([string]$solution) --verify-no-changes --verbosity diagnostic
+            if ($LASTEXITCODE -ne 0) {
+              $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }
